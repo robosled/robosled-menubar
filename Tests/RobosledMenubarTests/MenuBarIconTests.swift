@@ -4,14 +4,16 @@ import Testing
 @testable import RobosledMenubar
 
 @MainActor @Suite struct MenuBarIconTests {
-    private static let states: [IconState] = [.idle, .running(3), .waiting(running: 12, waiting: 2), .pressure, .unavailable]
+    private static let states: [IconState] = [
+        .idle, .running(3), .waiting(running: 12, waiting: 2), .running(99), .waiting(running: 0, waiting: 2), .pressure, .unavailable,
+    ]
 
     // The label says the full count, never capped. Mutation: keep the old wording
     // ("robosled: running"); red.
     @Test func wordsMatchTheBrand() {
         #expect(Self.states.map(MenuBarIcon.words) == [
-            "Robosled: nothing running", "Robosled: 3 running", "Robosled: 12 running, 2 waiting",
-            "Robosled: memory pressure", "Robosled: unavailable",
+            "Robosled: nothing running", "Robosled: 3 running", "Robosled: 12 running, 2 waiting", "Robosled: 99 running",
+            "Robosled: nothing running, 2 waiting", "Robosled: memory pressure", "Robosled: unavailable",
         ])
         #expect(MenuBarIcon.words(.running(150)) == "Robosled: 150 running")
         #expect(MenuBarIcon.image(for: .running(150)).accessibilityDescription == "Robosled: 150 running")
@@ -23,10 +25,16 @@ import Testing
         #expect(MenuBarIcon.digits(99) == "99" && MenuBarIcon.digits(12) == "12" && MenuBarIcon.digits(3) == "3")
     }
 
-    // Mutation: drop the cap; 7 bars, red.
-    @Test func waitingBarsAtMostThree() {
-        #expect(MenuBarIcon.bars(waiting: 7) == 3 && MenuBarIcon.bars(waiting: 3) == 3)
-        #expect(MenuBarIcon.bars(waiting: 2) == 2 && MenuBarIcon.bars(waiting: 0) == 0)
+    // One digit fills more of the box than two. Mutation: one size for every count; red.
+    @Test func oneDigitIsLargerThanTwo() {
+        #expect(MenuBarIcon.points("3") == 8.6 && MenuBarIcon.points("12") == 6.3)
+        #expect(MenuBarIcon.points(MenuBarIcon.digits(150)) == 6.3)
+    }
+
+    // Mutation: cap at three, as before; 3 bars, red.
+    @Test func waitingBarsAtMostTwo() {
+        #expect(MenuBarIcon.bars(waiting: 7) == 2 && MenuBarIcon.bars(waiting: 3) == 2)
+        #expect(MenuBarIcon.bars(waiting: 2) == 2 && MenuBarIcon.bars(waiting: 1) == 1 && MenuBarIcon.bars(waiting: 0) == 0)
     }
 
     // Mutation: keep the 18-point width; red.
@@ -38,9 +46,10 @@ import Testing
     }
 
     // State by shape: each state drawn at 2x differs from every other, idle and unavailable
-    // included, and so do two running counts. Mutation: draw unavailable as idle; red.
+    // included, and so do two running counts and one bar from two. Mutation: draw unavailable as
+    // idle; red. Mutation: draw waiting with nothing running as idle (no bars); red.
     @Test func statesDifferByShape() throws {
-        let drawn = try (Self.states + [.running(12)]).map { (state: $0, pixels: try Self.pixels($0)) }
+        let drawn = try (Self.states + [.running(12), .waiting(running: 3, waiting: 1)]).map { (state: $0, pixels: try Self.pixels($0)) }
         for (i, a) in drawn.enumerated() {
             #expect(a.pixels.contains { $0 != 0 }, "\(a.state) draws nothing")
             for b in drawn[(i + 1)...] {

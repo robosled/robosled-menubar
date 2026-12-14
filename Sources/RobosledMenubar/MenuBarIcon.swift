@@ -27,6 +27,7 @@ enum MenuBarIcon {
         switch state {
         case .idle: "Robosled: nothing running"
         case .running(let n): "Robosled: \(n) running"
+        case .waiting(0, let m): "Robosled: nothing running, \(m) waiting"
         case .waiting(let n, let m): "Robosled: \(n) running, \(m) waiting"
         case .pressure: "Robosled: memory pressure"
         case .unavailable: "Robosled: unavailable"
@@ -36,10 +37,14 @@ enum MenuBarIcon {
     /// The running count as the box shows it: two digits at most.
     nonisolated static func digits(_ n: Int) -> String { n > 99 ? "99" : "\(n)" }
 
-    /// The waiting bars over the box: at most three.
-    nonisolated static func bars(waiting: Int) -> Int { min(max(waiting, 0), 3) }
+    /// The count's size in points: one digit larger, so it fills the box.
+    nonisolated static func points(_ digits: String) -> CGFloat { digits.count == 1 ? 8.6 : 6.3 }
 
-    nonisolated private static let box = NSRect(x: 11.6, y: 7.4, width: 8.6, height: 7.4), curl: CGFloat = 2.7
+    /// The waiting bars over the box: at most two.
+    nonisolated static func bars(waiting: Int) -> Int { min(max(waiting, 0), 2) }
+
+    /// The box's corners and the runner's front curl share one radius.
+    nonisolated private static let box = NSRect(x: 11.3, y: 6.2, width: 9.3, height: 8.8), curl: CGFloat = 3.2
 
     nonisolated private static func draw(_ state: IconState) {
         guard let context = NSGraphicsContext.current else { return }
@@ -61,23 +66,23 @@ enum MenuBarIcon {
         })
         let hollow = NSBezierPath(roundedRect: box.insetBy(dx: 0.6, dy: 0.6), xRadius: curl - 0.6, yRadius: curl - 0.6)
         let slash = NSBezierPath()
-        slash.move(to: NSPoint(x: 11.2, y: 15.4))
-        slash.line(to: NSPoint(x: 20.6, y: 6.8))
+        slash.move(to: NSPoint(x: 10.9, y: 15.6))
+        slash.line(to: NSPoint(x: 21.0, y: 5.6))
         let filled = { NSBezierPath(roundedRect: box, xRadius: curl, yRadius: curl).fill() }
         if state == .unavailable {
             knockout(context, { stroke(hollow, 1.2) }, cut: { stroke(slash, 2.6) })
             stroke(slash, 1.2)
         } else if state == .pressure {
             knockout(context, filled, cut: {
-                NSBezierPath(roundedRect: NSRect(x: box.midX - 0.7, y: box.minY + 1.15, width: 1.4, height: 3.75), xRadius: 0.7, yRadius: 0.7).fill()
-                NSBezierPath(ovalIn: NSRect(x: box.midX - 0.8, y: box.minY + 5.2, width: 1.6, height: 1.6)).fill()
+                NSBezierPath(roundedRect: NSRect(x: 15.25, y: 7.56, width: 1.4, height: 4.46), xRadius: 0.7, yRadius: 0.7).fill()
+                NSBezierPath(ovalIn: NSRect(x: 15.95 - 0.8, y: 13.34 - 0.8, width: 1.6, height: 1.6)).fill()
             })
         } else if running == 0 {
             faint.set()
             stroke(hollow, 1.2)
         } else {
-            let text = digits(running), points: CGFloat = text.count == 1 ? 6.6 : 6.0
-            knockout(context, filled, cut: { glyphs(text, points: points, centre: box.midX, baseline: box.midY + points * 0.36).fill() })
+            let text = digits(running), size = points(text)
+            knockout(context, filled, cut: { glyphs(text, points: size, centre: box.midX, baseline: box.midY + size * 0.36).fill() })
         }
         faint.set()
         for i in 0..<bars(waiting: waiting) {
@@ -103,8 +108,8 @@ enum MenuBarIcon {
         curve((1.3, 11.9), [(3.2, 13.2, 7.6, 13.2, 9.6, 11.8), (9.6, 11.8, 9.9, 13.3, 9.9, 13.3), (7.6, 14.8, 3, 14.8, 1, 13.4)]).fill()
         curve((1.6, 12.4), [(1, 12, 0.5, 11.9, 0, 12.1), (0, 12.1, 0.1, 13, 0.1, 13), (0.6, 12.8, 1.1, 12.9, 1.6, 13.3)]).fill()
         curve((1.6, 13.5), [(1, 13.7, 0.6, 14.1, 0.3, 14.6), (0.3, 14.6, 0.9, 15, 0.9, 15), (1.2, 14.6, 1.6, 14.3, 2.1, 14.2)]).fill()
-        let k = curl * 0.5523 // a quarter circle as one cubic
-        stroke(curve((1.4, 16.6), [(1.4, 16.6, 18.2, 16.6, 18.2, 16.6), (18.2 + k, 16.6, 18.2 + curl, 13.9 + k, 18.2 + curl, 13.9)]), 1.4)
+        let (k, x) = (curl * 0.5523, 21.25 - curl) // a quarter circle as one cubic, rising just clear of the box
+        stroke(curve((1.4, 16.6), [(1.4, 16.6, x, 16.6, x, 16.6), (x + k, 16.6, x + curl, 16.6 - curl + k, x + curl, 16.6 - curl)]), 1.4)
     }
 
     /// A path from `start` through cubic segments (c1x, c1y, c2x, c2y, x, y); a straight segment

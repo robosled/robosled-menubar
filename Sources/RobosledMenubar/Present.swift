@@ -792,6 +792,7 @@ private struct FixtureInspector: ProcessInspector {
 private struct IconBoard: View {
     private let states: [(String, IconState)] = [
         ("idle", .idle), ("3 running", .running(3)), ("12 running, 2 waiting", .waiting(running: 12, waiting: 2)),
+        ("99 running", .running(99)), ("nothing running, 2 waiting", .waiting(running: 0, waiting: 2)),
         ("pressure", .pressure), ("unavailable", .unavailable),
     ]
 
