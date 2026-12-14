@@ -4,9 +4,10 @@ import Observation
 import RobosledKit
 
 /// Checks GitHub for newer releases of robosled and this app: once a day while checks are on
-/// (at launch too, when the last check is a day old), and when asked. Offers what is newer;
-/// updates with Homebrew what Homebrew installed, and shows the command for the rest.
-/// The control is stated in `Updates.swift`: the API's answer is only displayed and compared.
+/// (at launch too, when the last check is a day old; an hour after a failed one), and when asked.
+/// Offers what is newer; updates with Homebrew what Homebrew installed, and shows the command for
+/// the rest. The control is stated in `Updates.swift`: the API's answer is only displayed and
+/// compared.
 @MainActor @Observable
 final class Updater {
     /// What is installed now: the `robosled` the app uses, and the app's own version.
@@ -15,10 +16,11 @@ final class Updater {
         var app: Version?
     }
 
-    /// One command to run in Terminal, for a component Homebrew did not install.
-    struct Manual: Equatable {
+    /// What Update did for one component, and the command to run when it could not do it itself.
+    struct Said: Equatable {
         let component: Component
-        let command: String
+        let text: String
+        var command: String? = nil
     }
 
     var enabled: Bool {
@@ -29,13 +31,13 @@ final class Updater {
         }
     }
     private(set) var record: UpdateRecord
-    private(set) var checking = false
+    /// The check under way, which Check now and the schedule share.
+    private var inFlight: Task<Void, Never>?
+    var checking: Bool { inFlight != nil }
     /// What an update is doing now, while it runs.
     private(set) var progress: String?
     /// What the last update did.
-    private(set) var outcome: [String] = []
-    /// The commands to run by hand, after Update found components Homebrew did not install.
-    private(set) var manual: [Manual] = []
+    private(set) var said: [Said] = []
 
     @ObservationIgnored private let fetch: Fetch?
     @ObservationIgnored private let runner: Runner
@@ -68,12 +70,15 @@ final class Updater {
     var offers: [Offer] {
         let now = installed()
         var have: [Component: Version] = [:]
-        have[.robosled] = now.robosled?.version
-        have[.menubar] = now.app
+        (have[.robosled], have[.menubar]) = (now.robosled?.version, now.app)
         return Offer.offers(latest: record.latest, installed: have)
     }
 
-    /// Runs the daily schedule while checks are on; turning them off ends it.
+    /// Whether there is an offer, or Update has something to say.
+    var hasNews: Bool { !offers.isEmpty || progress != nil || !said.isEmpty }
+
+    /// Runs the daily schedule while checks are on; turning them off ends it, and leaves a check
+    /// under way to finish.
     func start() {
         loop?.cancel()
         guard fetch != nil else { return }
@@ -82,93 +87,88 @@ final class Updater {
 
     private func run() async {
         while !Task.isCancelled {
-            guard let due = UpdateSchedule.next(enabled: enabled, last: record.attempted, now: clock()) else { return }
+            guard let due = UpdateSchedule.next(enabled: enabled, last: record.attempted, failed: record.error != nil, now: clock())
+            else { return }
             let wait = due.timeIntervalSince(clock())
             if wait > 0 {
                 do { try await sleep(.seconds(wait)) } catch { return }
-                continue
+            } else {
+                await check()
             }
-            await check()
         }
     }
 
-    /// Reads both repositories' releases. A failure is said and changes nothing else: the
-    /// versions found before, and so the offers, stay as they were.
+    /// Reads both repositories' latest releases, or waits for the read under way. A failure is
+    /// said and changes nothing else: the versions found before, and so the offers, stay.
     func check() async {
-        guard let fetch, !checking else { return }
-        checking = true
-        defer { checking = false }
-        async let core = fetch(Releases.url(.robosled))
-        async let app = fetch(Releases.url(.menubar))
-        let (a, b) = await (core, app)
-        var next = record
-        next.attempted = clock()
-        do {
-            guard case .ok(let coreData) = a else { throw Failure(a) }
-            guard case .ok(let appData) = b else { throw Failure(b) }
-            let (newCore, newApp) = (try Releases.newest(coreData), try Releases.newest(appData))
-            (next.error, next.checked) = (nil, next.attempted)
-            (next.robosled, next.menubar) = (newCore?.description, newApp?.description)
-            Log.settings.say("update check: robosled \(next.robosled ?? "none"), menu bar \(next.menubar ?? "none")")
-        } catch {
-            next.error = (error as? Failure)?.text ?? "GitHub's answer could not be read."
-            Log.settings.say("update check failed: \(next.error ?? "")", failure: true)
+        guard let fetch else { return }
+        let task = inFlight ?? Task {
+            var next = record
+            do {
+                async let core = fetch(Releases.url(.robosled))
+                async let app = fetch(Releases.url(.menubar))
+                let (a, b) = try await (core, app)
+                next.found = [.robosled: try Releases.version(a).description, .menubar: try Releases.version(b).description]
+                next.error = nil
+                Log.settings.say("update check: robosled \(next.found[.robosled] ?? ""), menu bar \(next.found[.menubar] ?? "")")
+            } catch {
+                next.error = (error as? UpdateError)?.text ?? "GitHub could not be reached."
+                Log.settings.say("update check failed: \(next.error ?? "")", failure: true)
+            }
+            next.attempted = clock()
+            record = next
+            if let data = try? JSONEncoder().encode(next) { defaults?.set(data, forKey: Self.recordKey) }
+            inFlight = nil
         }
-        record = next
-        if let data = try? JSONEncoder().encode(next) { defaults?.set(data, forKey: Self.recordKey) }
+        inFlight = task
+        await task.value
     }
 
-    private struct Failure: Error {
-        let text: String
-        init(_ result: Fetch.Result) { text = if case .failed(let t) = result { t } else { "" } }
-    }
-
-    /// Updates each offer: with Homebrew when this Mac's `brew` installed it (and, for robosled,
-    /// installed the one in use), else by showing the command to run. The menu bar comes last,
-    /// as the app restarts after it.
+    /// Updates each offer, robosled first, as the app restarts after its own: with Homebrew when
+    /// this Mac's `brew` installed the copy in use, else by showing the command to run. Said to be
+    /// updated only when the version Homebrew has installed changed: `brew upgrade` also succeeds
+    /// when its tap does not have the release yet.
     func update() async {
         let offers = self.offers
         guard !offers.isEmpty, progress == nil else { return }
-        (outcome, manual) = ([], [])
-        let robosledAt = installed().robosled?.url
-        var viaBrew: [Component] = []
-        for offer in offers {
-            progress = "Looking for \(offer.component.title) in Homebrew…"
-            if let brew = brew(), await managed(offer.component, brew: brew, robosledAt: robosledAt) {
-                viaBrew.append(offer.component)
-            } else {
-                manual.append(Manual(component: offer.component, command: Brew.manual(offer.component, robosledAt: robosledAt)))
-            }
-        }
+        said = []
         defer { progress = nil }
-        guard let brew = brew() else { return }
-        for c in viaBrew {
-            progress = c == .menubar ? "Updating the menu bar with Homebrew; it restarts when done…" : "Updating robosled with Homebrew…"
+        let (robosledAt, brew) = (installed().robosled?.url, self.brew())
+        for c in offers.map(\.component) {
+            progress = "Looking for \(c.title) in Homebrew…"
+            guard let brew, inUse(c, brew: brew, robosledAt: robosledAt),
+                  let before = await Brew.installed(c, brew: brew, runner: runner)
+            else {
+                said.append(Said(component: c, text: "To update \(c.title), run in Terminal:", command: Brew.manual(c, robosledAt: robosledAt)))
+                continue
+            }
+            progress = "Updating \(c.title) with Homebrew…"
             Log.actions.say("brew upgrade \(c.tapName)")
-            let r = c == .menubar
-                ? await runner.run(URL(filePath: "/bin/sh"), ["-c", Brew.selfUpgradeScript, brew.path, c.tapName, appPath], environment: nil, timeout: .seconds(900))
-                : await runner.run(brew, Brew.upgrade(c), environment: nil, timeout: .seconds(900))
-            if r.exitCode == 0 && !r.timedOut {
-                outcome.append("\(c == .robosled ? "robosled" : "The menu bar") is updated.")
-                Log.actions.say("brew upgrade \(c.tapName): done")
+            let r = await runner.run(brew, Brew.upgrade(c), environment: nil, timeout: .seconds(900))
+            let after = await Brew.installed(c, brew: brew, runner: runner)
+            if r.exitCode == 0, !r.timedOut, let after, after != before {
+                said.append(Said(component: c, text: "Updated \(c.title) to \(after)."))
+                Log.actions.say("brew upgrade \(c.tapName): \(before) to \(after)")
                 if c == .menubar { relaunch() }
+            } else if r.exitCode == 0, !r.timedOut {
+                said.append(Said(component: c, text: "Homebrew has no newer \(c.title) than \(before) yet; try again later."))
+                Log.actions.say("brew upgrade \(c.tapName): still \(before)", failure: true)
             } else {
                 let last = String(decoding: r.stderr, as: UTF8.self).split(separator: "\n").last.map(String.init) ?? ""
                 let why = r.timedOut ? "it took longer than 15 minutes" : "exit \(r.exitCode.map(String.init) ?? "none")"
-                outcome.append("brew upgrade \(c.brewName) failed (\(why))\(last.isEmpty ? "" : ": " + SafeText.display(last))")
+                said.append(Said(component: c, text: "brew upgrade \(c.brewName) failed (\(why))\(last.isEmpty ? "" : ": " + SafeText.display(last))"))
                 Log.actions.say("brew upgrade \(c.tapName) failed (\(why))", failure: true)
             }
         }
     }
 
-    /// Whether `brew` installed this component, and the copy that would be updated is the one
-    /// in use: robosled from under brew's prefix, the app from an Applications folder.
-    private func managed(_ c: Component, brew: URL, robosledAt: URL?) async -> Bool {
-        let inUse: Bool = switch c {
+    /// Whether the copy `brew` would update is the one in use: robosled from under brew's prefix,
+    /// the app from an Applications folder.
+    private func inUse(_ c: Component, brew: URL, robosledAt: URL?) -> Bool {
+        switch c {
         case .robosled: robosledAt.map { $0.resolvingSymlinksInPath().path.hasPrefix(Brew.prefix(brew) + "/") || $0.path.hasPrefix(Brew.prefix(brew) + "/") } ?? false
         case .menubar: (appPath as NSString).deletingLastPathComponent.hasSuffix("/Applications")
         }
-        return inUse ? await Brew.installs(c, brew: brew, runner: runner) : false
     }
 
     /// Opens a new copy of the app, from the bundle the cask replaced, then quits this one.

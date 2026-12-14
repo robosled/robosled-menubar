@@ -6,7 +6,7 @@ import Foundation
 // tap's formula or cask, whose sha256 Homebrew checks, and the API cannot move that anchor.
 
 /// What the app can offer to update: the `robosled` it runs, and itself.
-package enum Component: String, Sendable, CaseIterable {
+package enum Component: String, Sendable, CaseIterable, Codable {
     case robosled, menubar
 
     /// The GitHub repository whose releases are read.
@@ -32,108 +32,91 @@ extension Version {
 }
 
 package enum Releases {
-    /// The first page of a repository's releases, newest first.
+    /// A repository's latest release: GitHub leaves out drafts and pre-releases.
     package static func url(_ component: Component) -> URL {
-        URL(string: "https://api.github.com/repos/\(component.repository)/releases?per_page=30")!
+        URL(string: "https://api.github.com/repos/\(component.repository)/releases/latest")!
     }
 
-    /// The newest release in a GitHub Releases API list, by version: drafts, pre-releases and tags
-    /// that are not a plain version are skipped. Nil when none is left; throws on another shape.
-    package static func newest(_ data: Data) throws -> Version? {
-        struct Release: Decodable {
-            let tag_name: String
-            let draft: Bool
-            let prerelease: Bool
-        }
-        return try JSONDecoder().decode([Release].self, from: data)
-            .filter { !$0.draft && !$0.prerelease }
-            .compactMap { Version(tag: $0.tag_name) }
-            .max()
+    /// The latest release's version; throws when the answer is no release or its tag no plain version.
+    package static func version(_ data: Data) throws -> Version {
+        struct Release: Decodable { let tag_name: String }
+        guard let release = try? JSONDecoder().decode(Release.self, from: data), let version = Version(tag: release.tag_name)
+        else { throw UpdateError("GitHub's answer could not be read.") }
+        return version
     }
 }
 
 /// An update to offer: a release newer than the one in use.
 package struct Offer: Sendable, Equatable {
     package let component: Component
-    package let installed: Version
     package let latest: Version
 
-    package init(_ component: Component, installed: Version, latest: Version) {
-        (self.component, self.installed, self.latest) = (component, installed, latest)
-    }
+    package init(_ component: Component, latest: Version) { (self.component, self.latest) = (component, latest) }
 
     /// One offer per component whose latest release is newer than the one in use. Nothing is
     /// offered for a component not found or a development build: there is nothing to compare.
     package static func offers(latest: [Component: Version], installed: [Component: Version]) -> [Offer] {
         Component.allCases.compactMap { c in
             guard let have = installed[c], !have.isDevelopment, let new = latest[c], new > have else { return nil }
-            return Offer(c, installed: have, latest: new)
+            return Offer(c, latest: new)
         }
     }
 }
 
-/// What the last checks found, kept between launches: the last attempt and its error, and the
-/// versions the last successful check read.
+/// What the last check did, kept between launches: when it ran and why it failed, and the latest
+/// versions the last check that succeeded found.
 package struct UpdateRecord: Codable, Sendable, Equatable {
     package var attempted: Date?
     package var error: String?
-    package var checked: Date?
-    package var robosled: String?
-    package var menubar: String?
+    package var found: [Component: String] = [:]
 
     package init() {}
 
-    package var latest: [Component: Version] {
-        var found: [Component: Version] = [:]
-        found[.robosled] = robosled.flatMap(Version.init(tag:))
-        found[.menubar] = menubar.flatMap(Version.init(tag:))
-        return found
-    }
+    package var latest: [Component: Version] { found.compactMapValues { Version(tag: $0) } }
 }
 
 package enum UpdateSchedule {
-    package static let interval: TimeInterval = 24 * 60 * 60
+    package static let interval: TimeInterval = 24 * 60 * 60, retry: TimeInterval = 60 * 60
 
     /// When the next check is due: nil while checks are off; `now` when none was attempted, the
-    /// last was a day ago or more, or the last is in the future (the clock went back); else a day
-    /// after the last.
-    package static func next(enabled: Bool, last: Date?, now: Date) -> Date? {
+    /// last is in the future (the clock went back) or its wait is over; else a day after the last
+    /// check, or an hour after a failed one.
+    package static func next(enabled: Bool, last: Date?, failed: Bool, now: Date) -> Date? {
         guard enabled else { return nil }
-        guard let last, last <= now, now.timeIntervalSince(last) < interval else { return now }
-        return last.addingTimeInterval(interval)
+        let wait = failed ? retry : interval
+        guard let last, last <= now, now.timeIntervalSince(last) < wait else { return now }
+        return last.addingTimeInterval(wait)
     }
+}
+
+/// Why a check or an update failed, as the app shows it.
+package struct UpdateError: Error, Equatable {
+    package let text: String
+    package init(_ text: String) { self.text = text }
 }
 
 /// Reads a URL. Tests give one of their own; the app's reads GitHub without credentials.
 package struct Fetch: Sendable {
-    package enum Result: Sendable, Equatable {
-        case ok(Data)
-        case failed(String)
-    }
+    let body: @Sendable (URL) async throws -> Data
 
-    let body: @Sendable (URL) async -> Result
+    package init(_ body: @escaping @Sendable (URL) async throws -> Data) { self.body = body }
 
-    package init(_ body: @escaping @Sendable (URL) async -> Result) { self.body = body }
+    package func callAsFunction(_ url: URL) async throws -> Data { try await body(url) }
 
-    package func callAsFunction(_ url: URL) async -> Result { await body(url) }
-
-    /// No cookies, no cache, no credentials; the body only when GitHub answers 200.
+    /// An ephemeral session; the body only when GitHub answers 200.
     package static let live = Fetch { url in
-        let config = URLSessionConfiguration.ephemeral
-        (config.httpCookieStorage, config.urlCache, config.urlCredentialStorage) = (nil, nil, nil)
-        config.timeoutIntervalForRequest = 20
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("robosled-menubar", forHTTPHeaderField: "User-Agent")
-        let session = URLSession(configuration: config)
+        let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
-        do {
-            let (data, response) = try await session.data(for: request)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            return status == 200 ? .ok(data) : .failed("GitHub answered \(status)")
-        } catch {
-            return .failed("GitHub could not be reached: \(error.localizedDescription)")
+        let (data, response): (Data, URLResponse)
+        do { (data, response) = try await session.data(for: request) } catch {
+            throw UpdateError("GitHub could not be reached: \(error.localizedDescription)")
         }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw UpdateError("GitHub answered \(status)") }
+        return data
     }
 }
 
@@ -147,23 +130,21 @@ package enum Brew {
     /// The prefix a `brew` at `<prefix>/bin/brew` installs under.
     package static func prefix(_ brew: URL) -> String { brew.deletingLastPathComponent().deletingLastPathComponent().path }
 
-    /// `brew list --versions --formula|--cask NAME`: whether that brew has it installed.
-    package static func installs(_ c: Component, brew: URL, runner: Runner) async -> Bool {
+    /// What `brew list --versions --formula|--cask NAME` says that brew has installed, as
+    /// "1.0.0"; nil when it has none.
+    package static func installed(_ c: Component, brew: URL, runner: Runner) async -> String? {
         let r = await runner.run(brew, ["list", "--versions", c.brewKind, c.brewName], environment: nil, timeout: .seconds(60))
-        let first = String(decoding: r.stdout, as: UTF8.self).split(whereSeparator: \.isWhitespace).first
-        return r.exitCode == 0 && !r.timedOut && first.map(String.init) == c.brewName
+        let words = String(decoding: r.stdout, as: UTF8.self).split(whereSeparator: \.isWhitespace).map(String.init)
+        guard r.exitCode == 0, !r.timedOut, words.first == c.brewName, words.count > 1 else { return nil }
+        return words.dropFirst().joined(separator: " ")
     }
 
-    /// `brew upgrade --formula|--cask robosled/tap/NAME`: fixed names, nothing else.
-    package static func upgrade(_ c: Component) -> [String] { ["upgrade", c.brewKind, c.tapName] }
-
-    /// The menu bar's own upgrade, through `/bin/sh` so that it outlives the app: the cask may
-    /// quit the app before replacing it. The shell exits with `brew`'s status; after a success it
-    /// leaves a background step that opens the app 2 s later unless it is running again (when the
-    /// app was not quit, it relaunches itself). `$0` is `brew`, `$1` the cask, `$2` the app's
-    /// path; nothing is spliced into the script.
-    package static let selfUpgradeScript =
-        #""$0" upgrade --cask "$1" || exit $?; (sleep 2; /usr/bin/pgrep -qx robosled-menubar || /usr/bin/open "$2") >/dev/null 2>&1 & exit 0"#
+    /// `brew upgrade` of fixed names and nothing else, asking nothing, and leaving the running
+    /// app running (the cask's `uninstall quit:` would quit it while brew still writes to it):
+    /// the app relaunches itself once the version changed.
+    package static func upgrade(_ c: Component) -> [String] {
+        ["upgrade", c.brewKind, "--no-ask"] + (c == .menubar ? ["--no-quit"] : []) + [c.tapName]
+    }
 
     /// The command to run in Terminal for a component not installed with Homebrew: the README's
     /// `install.sh` line for a `robosled` in `~/.local/bin`, the tap's otherwise. Shown, never run.
