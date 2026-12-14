@@ -90,7 +90,7 @@ strip -S "$app/Contents/MacOS/robosled-menubar"
 
 # The icon is the menu bar glyph itself, idle: the head with its eyes. MenuBarIcon.swift is compiled
 # beside a copy of IconState's cases (a case added there and not here fails this compile), and the
-# glyph is drawn light on a dark tile.
+# glyph is drawn light on a dark tile, what it draws centred: idle leaves the parcels' column empty.
 sed '/^import RobosledKit$/d' Sources/RobosledMenubar/MenuBarIcon.swift >"$work/MenuBarIcon.swift"
 cat >"$work/main.swift" <<'SWIFT'
 import AppKit
@@ -105,6 +105,26 @@ let light = NSImage(size: glyph.size, flipped: false) { rect in
     return true
 }
 
+/// What the glyph draws, in its own points (y up): the box less its empty margins.
+let ink: NSRect = {
+    let scale = 40, wide = Int(glyph.size.width) * scale, high = Int(glyph.size.height) * scale
+    let rep = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: wide, pixelsHigh: high, bitsPerSample: 8,
+        samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+        bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    glyph.draw(in: NSRect(x: 0, y: 0, width: wide, height: high))
+    NSGraphicsContext.restoreGraphicsState()
+    var (minX, maxX, minY, maxY) = (wide, -1, high, -1)
+    for y in 0..<high { for x in 0..<wide where rep.colorAt(x: x, y: y)!.alphaComponent > 0.02 {
+        (minX, maxX, minY, maxY) = (min(minX, x), max(maxX, x), min(minY, y), max(maxY, y))
+    } }
+    let k = CGFloat(scale)  // colorAt counts rows from the top
+    return NSRect(x: CGFloat(minX) / k, y: glyph.size.height - CGFloat(maxY + 1) / k,
+                  width: CGFloat(maxX + 1 - minX) / k, height: CGFloat(maxY + 1 - minY) / k)
+}()
+
 func png(pixels: Int) -> Data {
     let rep = NSBitmapImageRep(
         bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
@@ -117,9 +137,10 @@ func png(pixels: Int) -> Data {
     let tile = NSRect(x: 100 * unit, y: 100 * unit, width: 824 * unit, height: 824 * unit)
     NSColor(calibratedWhite: 0.16, alpha: 1).setFill()
     NSBezierPath(roundedRect: tile, xRadius: 185 * unit, yRadius: 185 * unit).fill()
-    // The glyph is 22 by 18: its width fills the tile's inner square, centred.
-    let inner = tile.insetBy(dx: 132 * unit, dy: 132 * unit), height = inner.width * glyph.size.height / glyph.size.width
-    light.draw(in: NSRect(x: inner.minX, y: inner.midY - height / 2, width: inner.width, height: height))
+    // The glyph's 22-point width fills the tile's inner square; what it draws is centred on it.
+    let inner = tile.insetBy(dx: 132 * unit, dy: 132 * unit), k = inner.width / glyph.size.width
+    let origin = NSPoint(x: inner.midX - ink.midX * k, y: inner.midY - ink.midY * k)
+    light.draw(in: NSRect(x: origin.x, y: origin.y, width: inner.width, height: glyph.size.height * k))
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!
 }
