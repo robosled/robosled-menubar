@@ -44,7 +44,7 @@ enum MenuBarIcon {
     /// The parcels beside the head: one per waiting command, at most four.
     nonisolated static func parcels(waiting: Int) -> Int { min(max(waiting, 0), 4) }
 
-    /// The screen, with its centre; the marks on it are cut through the head.
+    /// The screen and its corner radius; the marks on it are cut through the head.
     nonisolated private static let screen = NSRect(x: 2.0, y: 4.2, width: 13.6, height: 11.6), corner: CGFloat = 3.4
 
     nonisolated private static func draw(_ state: IconState) {
@@ -108,9 +108,9 @@ enum MenuBarIcon {
         return p
     }
 
-    nonisolated private static func stroke(_ path: NSBezierPath, _ width: CGFloat, cap: NSBezierPath.LineCapStyle = .round) {
+    nonisolated private static func stroke(_ path: NSBezierPath, _ width: CGFloat) {
         path.lineWidth = width
-        path.lineCapStyle = cap
+        path.lineCapStyle = .round
         path.lineJoinStyle = .round
         path.stroke()
     }
