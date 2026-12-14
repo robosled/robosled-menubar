@@ -88,15 +88,16 @@ cp "$bin/robosled-menubar" "$app/Contents/MacOS/robosled-menubar"
 # run before codesign, which seals the file's bytes.
 strip -S "$app/Contents/MacOS/robosled-menubar"
 
-# The icon is the menu bar glyph itself: MenuBarIcon.swift compiled beside a copy of IconState's
-# cases (a case added there and not here fails this compile), drawn light on a dark tile.
+# The icon is the menu bar glyph itself, idle: the head with its eyes. MenuBarIcon.swift is compiled
+# beside a copy of IconState's cases (a case added there and not here fails this compile), and the
+# glyph is drawn light on a dark tile.
 sed '/^import RobosledKit$/d' Sources/RobosledMenubar/MenuBarIcon.swift >"$work/MenuBarIcon.swift"
 cat >"$work/main.swift" <<'SWIFT'
 import AppKit
 
 enum IconState: Equatable { case idle, running(Int), waiting(running: Int, waiting: Int), pressure, unavailable }
 
-let glyph = MenuBarIcon.image(for: .running(3))
+let glyph = MenuBarIcon.image(for: .idle)
 let light = NSImage(size: glyph.size, flipped: false) { rect in
     glyph.draw(in: rect)
     NSColor.white.set()
