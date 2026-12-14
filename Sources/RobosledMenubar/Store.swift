@@ -32,13 +32,16 @@ struct Feed: Sendable {
     var apps: @Sendable () -> [any RunningApp] = { [] }
     /// The `ssh` that reads and acts on other machines.
     var ssh = URL(filePath: "/usr/bin/ssh")
+    /// What reads GitHub's releases for the update check; none reads nothing, as in a fixture.
+    var fetch: Fetch? = nil
 
     static let live = Feed(
         find: { chosen in
             chosen.map { Locate.find(override: $0, directories: [], path: nil) }
                 ?? Locate.find(override: nil, directories: Locate.standardDirectories, path: ProcessInfo.processInfo.environment["PATH"])
         },
-        runner: .process, keepsChoices: true, processTable: DarwinProcessTable(), apps: { NSWorkspace.shared.runningApplications })
+        runner: .process, keepsChoices: true, processTable: DarwinProcessTable(), apps: { NSWorkspace.shared.runningApplications },
+        fetch: .live)
 }
 
 private struct NoProcesses: ProcessTable {

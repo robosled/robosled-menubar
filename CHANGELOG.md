@@ -4,6 +4,18 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.4.0 (2026-12-14)
+
+### Added
+
+- Update checks. Once a day, and at launch when the last check is a day old, the app asks
+  api.github.com for the newest releases of robosled and of itself; Settings, Updates, has
+  "Check for updates daily" (on by default), "Check now", and what the last check found or why
+  it failed. When one is newer the popover says "Update available: robosled 1.1.0, menu bar
+  0.5.0" with an Update button. It upgrades with Homebrew what Homebrew installed, robosled
+  first and then the app, which restarts; for anything else it shows the command to run, with a
+  Copy button. The Homebrew command that Settings showed to copy is gone.
+
 ## v0.3.1 (2026-12-09)
 
 ### Changed
