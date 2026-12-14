@@ -1,31 +1,24 @@
 import Foundation
 
-/// What the menu bar icon shows for one reading.
+/// What the menu bar icon shows for one reading: the running count is the document's holds, the
+/// waiting count its live tickets.
 package enum IconState: Sendable, Equatable {
-    /// `fill` is the share of the machine robosled has reserved, in quarters, 0 to 4.
-    case idle, running(fill: Int), waiting(fill: Int), pressure, unavailable
+    case idle, running(Int), waiting(running: Int, waiting: Int), pressure, unavailable
 
     package init(_ reading: StatusReading) {
         guard case .document(let doc, _) = reading else {
             self = .unavailable
             return
         }
-        let fill = Self.quarters(doc.mem)
+        let waiting = doc.tickets.count(where: \.live)
         if ["yellow", "red", "floor"].contains(doc.watch.level) {
             self = .pressure
-        } else if doc.tickets.contains(where: \.live) {
-            self = .waiting(fill: fill)
+        } else if waiting > 0 {
+            self = .waiting(running: doc.holds.count, waiting: waiting)
         } else if !doc.holds.isEmpty {
-            self = .running(fill: fill)
+            self = .running(doc.holds.count)
         } else {
             self = .idle
         }
-    }
-
-    /// `reserved_mib / machine_mib` to the nearest quarter; 0 without a machine size.
-    static func quarters(_ mem: StatusDocument.Mem?) -> Int {
-        guard let mem, let machine = mem.machineMiB, machine > 0 else { return 0 }
-        let q = (Double(mem.reservedMiB) / Double(machine) * 4).rounded()
-        return Int(min(4, q))
     }
 }

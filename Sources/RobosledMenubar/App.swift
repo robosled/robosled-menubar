@@ -43,8 +43,8 @@ private struct MenuBarLabel: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Image(nsImage: MenuBarIcon.image(for: store.icon, count: store.waitingCount))
-            .accessibilityLabel(MenuBarIcon.words(store.icon, count: store.waitingCount))
+        Image(nsImage: MenuBarIcon.image(for: store.icon))
+            .accessibilityLabel(MenuBarIcon.words(store.icon))
             .onAppear { delegate.openTimeline = { openWindow(id: "timeline") } }
     }
 }

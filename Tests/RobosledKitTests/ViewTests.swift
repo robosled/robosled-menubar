@@ -15,21 +15,37 @@ private func mem(_ raw: inout [String: Any], _ key: String, _ value: Any) {
 @Suite struct IconStateTests {
     @Test(arguments: [
         ("status-idle.json", IconState.idle), ("status-stopped.json", .idle),
-        ("status-queue.json", .waiting(fill: 0)), ("status-no-typical.json", .waiting(fill: 0)),
-        ("status-cancelled.json", .running(fill: 0)), ("status-dead.json", .running(fill: 0)),
-        ("status-0.7.0.json", .waiting(fill: 0)),
+        ("status-queue.json", .waiting(running: 2, waiting: 2)), ("status-no-typical.json", .waiting(running: 1, waiting: 1)),
+        ("status-cancelled.json", .running(1)), ("status-dead.json", .running(1)),
+        ("status-0.7.0.json", .waiting(running: 2, waiting: 2)),
     ])
     func perFixture(_ name: String, _ want: IconState) throws {
         #expect(IconState(.document(try document(name), [])) == want)
     }
 
+    // The holds are the running count, the live tickets the waiting one. Mutation: count every
+    // ticket, live or not; the dead one makes 3 waiting, red.
+    @Test func countsFromHoldsAndLiveTickets() throws {
+        let three = try document("status-v2-busy.json") { $0["tickets"] = [Any]() }
+        #expect(IconState(.document(three, [])) == .running(3))
+        let twelve = try document("status-v2-busy.json") { raw in
+            let holds = raw["holds"] as! [Any]
+            raw["holds"] = holds + holds + holds + holds
+            var tickets = raw["tickets"] as! [[String: Any]]
+            tickets[2]["state"] = "dead"
+            raw["tickets"] = tickets
+        }
+        #expect(IconState(.document(twelve, [])) == .waiting(running: 12, waiting: 2))
+        #expect(IconState(.document(try document("status-v2-idle-growing.json"), [])) == .waiting(running: 0, waiting: 1))
+    }
+
     // Mutation: show a reading of notices alone as idle, like a document with nothing in it; red.
     @Test func perNoticeAndProblem() throws {
         let old = try document("status-0.7.0.json")
-        #expect(IconState(.document(old, [.tooOld])) == .waiting(fill: 0))
+        #expect(IconState(.document(old, [.tooOld])) == .waiting(running: 2, waiting: 2))
         let queue = try document("status-queue.json")
         for n: Notice in [.degraded("x"), .formatNotUnderstood(""), .configError("x")] {
-            #expect(IconState(.document(queue, [n])) == .waiting(fill: 0), "\(n)")
+            #expect(IconState(.document(queue, [n])) == .waiting(running: 2, waiting: 2), "\(n)")
         }
         #expect(IconState(.notices([.schema(2)])) == .unavailable && IconState(.notices([.tooOld])) == .unavailable)
         for p: Problem in [.notFound, .stateUnreadable, .failed(exitCode: 70), .malformed, .timedOut] {
@@ -37,8 +53,8 @@ private func mem(_ raw: inout [String: Any], _ key: String, _ value: Any) {
         }
     }
 
-    // Mutation: round the fill down; 12000 of 16384 is 2.9 quarters and shows 2, red.
-    @Test func pressureAndTheFill() throws {
+    // Mutation: leave out "yellow"; red.
+    @Test func pressure() throws {
         for level in ["yellow", "red", "floor"] {
             let doc = try document("status-queue.json") { raw in
                 var w = raw["watch"] as! [String: Any]
@@ -47,10 +63,6 @@ private func mem(_ raw: inout [String: Any], _ key: String, _ value: Any) {
             }
             #expect(IconState(.document(doc, [])) == .pressure, "\(level)")
         }
-        let full = try document("status-cancelled.json") { mem(&$0, "reserved_mib", 12000) }
-        #expect(IconState(.document(full, [])) == .running(fill: 3))
-        let over = try document("status-cancelled.json") { mem(&$0, "reserved_mib", 40000) }
-        #expect(IconState(.document(over, [])) == .running(fill: 4))
     }
 }
 

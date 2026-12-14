@@ -15,9 +15,6 @@ struct SettingsView: View {
             AppSection()
             BinarySection(store: store)
             StateDirSection(store: store)
-            Section {
-                Toggle("Show the number of waiting jobs in the menu bar", isOn: Binding(get: { store.showsWaitingCount }, set: { store.showsWaitingCount = $0 }))
-            }
             MachinesSettings(store: store)
             Section { LoginItemRow(item: loginItem) }
         }

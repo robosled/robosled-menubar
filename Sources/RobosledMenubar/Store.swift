@@ -90,10 +90,6 @@ final class Store {
     var reserveWriting = false
     @ObservationIgnored var reserveSent: Int?
     @ObservationIgnored var reserveWrite: Task<Void, Never>?
-    /// Chosen in Settings, off by default: the count of waiting jobs beside the glyph.
-    var showsWaitingCount: Bool {
-        didSet { defaults?.set(showsWaitingCount, forKey: Self.countKey) }
-    }
     /// Why the last action failed, said under the lists until `until`.
     var failure: (text: String, until: Date)?
     /// The outside list's last scan; `outsideUnread` when the process table could not be listed.
@@ -134,14 +130,13 @@ final class Store {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var transitions = LogTransitions()
 
-    private static let binaryKey = "robosled", stateDirKey = "stateDirectory", countKey = "showWaitingCount", hostsKey = "machines"
+    private static let binaryKey = "robosled", stateDirKey = "stateDirectory", hostsKey = "machines"
 
     init(feed: Feed) {
         self.feed = feed
         let defaults = feed.keepsChoices ? UserDefaults.standard : nil
         chosenBinary = defaults?.url(forKey: Self.binaryKey)
         chosenStateDir = defaults?.url(forKey: Self.stateDirKey)
-        showsWaitingCount = defaults?.bool(forKey: Self.countKey) ?? false
         hostNames = defaults?.stringArray(forKey: Self.hostsKey) ?? []
         hostReader = HostReader(feed: feed)
         hostReader.set(hosts: hostNames)
@@ -192,12 +187,6 @@ final class Store {
     var dockerShown: DockerReading? { DockerSource.shown(docker, taken: dockerAt, now: now) }
 
     var icon: IconState { reading.map(IconState.init) ?? .idle }
-
-    /// Beside the glyph, when chosen: this Mac's waiting and stalled tickets; nothing at 0.
-    var waitingCount: Int? {
-        guard showsWaitingCount, let n = document.map({ WaitingCount.of($0.tickets) }), n > 0 else { return nil }
-        return n
-    }
 
     /// The document; a reading of notices alone has none, and feeds nothing.
     var document: StatusDocument? {
