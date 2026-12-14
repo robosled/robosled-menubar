@@ -5,15 +5,15 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleExecutable</key>
-	<string>coreslot-menubar</string>
+	<string>robosled-menubar</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.github.core-slot.menubar</string>
+	<string>io.github.robosled.menubar</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>coreslot</string>
+	<string>Robosled</string>
 	<key>CFBundleDisplayName</key>
-	<string>coreslot</string>
+	<string>Robosled</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>LSApplicationCategoryType</key>

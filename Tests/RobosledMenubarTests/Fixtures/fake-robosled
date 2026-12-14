@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stands in for robosled in the app's tests: `status --json` prints the file $FAKE_ROBOSLED_FIXTURE
+# names; every other call is appended to $FAKE_ROBOSLED_LOG and exits with $FAKE_ROBOSLED_EXIT.
+if [ "$*" = "status --json" ]; then
+    exec cat "$FAKE_ROBOSLED_FIXTURE"
+fi
+echo "$*" >> "$FAKE_ROBOSLED_LOG" || exit 97
+code=${FAKE_ROBOSLED_EXIT:-0}
+[ "$code" = 0 ] || echo "robosled: fake exit $code" >&2
+exit "$code"

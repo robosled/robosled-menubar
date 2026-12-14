@@ -5,7 +5,7 @@
 #
 # The Developer ID identity and the notary profile coreslot-notary are read from the signing
 # keychain alone; the owner unlocks it once after each reboot. Nothing here pushes or publishes.
-# The result is build/coreslot-menubar-VERSION.zip, which holds the stapled coreslot.app.
+# The result is build/robosled-menubar-VERSION.zip, which holds the stapled Robosled.app.
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
@@ -39,8 +39,8 @@ fi
 
 scripts/bundle.sh --identity "Developer ID Application" --keychain "$keychain" --version "$version"
 
-app="build/coreslot.app"
-exe="$app/Contents/MacOS/coreslot-menubar"
+app="build/Robosled.app"
+exe="$app/Contents/MacOS/robosled-menubar"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -71,7 +71,7 @@ if [ "$signed_team" != "$team" ]; then
     exit 1
 fi
 
-zip="build/coreslot-menubar-$version.zip"
+zip="build/robosled-menubar-$version.zip"
 upload="build/notarise-$version.zip"
 result="build/notarise-$version.json"
 rm -f "$zip" "$upload" "$result"
@@ -100,6 +100,6 @@ ditto -c -k --norsrc --noextattr --noacl --keepParent "$app" "$zip"
 
 # The zip is what users download: open it again and assess the app inside.
 ditto -x -k "$zip" "$work/zip"
-spctl --assess --type execute -v "$work/zip/coreslot.app"
+spctl --assess --type execute -v "$work/zip/Robosled.app"
 
 shasum -a 256 "$zip"

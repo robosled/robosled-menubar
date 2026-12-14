@@ -1,31 +1,31 @@
 #!/bin/bash
-# Records the coreslot states the tests read, from a real coreslot in a budget of its own.
+# Records the robosled states the tests read, from a real robosled in a budget of its own.
 #
-#   CORESLOT_STATE_DIR="$(mktemp -d)" scripts/make-fixtures.sh "$(command -v coreslot)"
+#   ROBOSLED_STATE_DIR="$(mktemp -d)" scripts/make-fixtures.sh "$(command -v robosled)"
 #
-# Writes Tests/CoreslotKitTests/Fixtures/status-<name>.json and telemetry-<name>/ (the state
+# Writes Tests/RobosledKitTests/Fixtures/status-<name>.json and telemetry-<name>/ (the state
 # directory's telemetry/ and log/ as they were at that reading), for each state below, and
 # report.json (`report --days 1 --json` at the end). The state directory's path becomes
-# /tmp/coreslot-fixture-state. Needs jq and python3. Nothing is written into the repository
+# /tmp/robosled-fixture-state. Needs jq and python3. Nothing is written into the repository
 # unless every check at the end passes.
 set -euo pipefail
 
 die() { echo "make-fixtures: $*" >&2; exit 1; }
 
-[ $# -eq 1 ] || die "usage: CORESLOT_STATE_DIR=<fresh empty directory> $0 COR"
+[ $# -eq 1 ] || die "usage: ROBOSLED_STATE_DIR=<fresh empty directory> $0 COR"
 cor=$1
 [ -x "$cor" ] || die "$cor is not an executable"
-state=${CORESLOT_STATE_DIR:-}
-[ -n "$state" ] || die "set CORESLOT_STATE_DIR to a fresh empty directory"
-case $state in /*) ;; *) die "CORESLOT_STATE_DIR must be an absolute path" ;; esac
-[ -d "$state" ] || die "CORESLOT_STATE_DIR=$state is not a directory"
-[ -z "$(ls -A "$state")" ] || die "CORESLOT_STATE_DIR=$state is not empty"
-export CORESLOT_STATE_DIR=$state
+state=${ROBOSLED_STATE_DIR:-}
+[ -n "$state" ] || die "set ROBOSLED_STATE_DIR to a fresh empty directory"
+case $state in /*) ;; *) die "ROBOSLED_STATE_DIR must be an absolute path" ;; esac
+[ -d "$state" ] || die "ROBOSLED_STATE_DIR=$state is not a directory"
+[ -z "$(ls -A "$state")" ] || die "ROBOSLED_STATE_DIR=$state is not empty"
+export ROBOSLED_STATE_DIR=$state
 command -v jq >/dev/null || die "jq is required"
 command -v python3 >/dev/null || die "python3 is required"
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-out=$root/Tests/CoreslotKitTests/Fixtures
+out=$root/Tests/RobosledKitTests/Fixtures
 stage=$(mktemp -d)
 echo "make-fixtures: $("$cor" version)"
 
@@ -40,7 +40,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# start ARGS... runs `coreslot run ARGS` in the background and leaves its pid in $last.
+# start ARGS... runs `robosled run ARGS` in the background and leaves its pid in $last.
 start() {
     "$cor" run "$@" >/dev/null 2>&1 &
     last=$!
@@ -179,7 +179,7 @@ import json, os, sys
 
 stage, user, home = sys.argv[1], sys.argv[2], sys.argv[3]
 state_paths = sorted({sys.argv[4], sys.argv[5]}, key=len, reverse=True)
-placeholder = "/tmp/coreslot-fixture-state"
+placeholder = "/tmp/robosled-fixture-state"
 names = {}
 
 def alias(name):

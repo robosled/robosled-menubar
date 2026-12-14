@@ -88,4 +88,4 @@ jobs:
       - name: Bundle and verify the signature
         run: |
           scripts/bundle.sh --ad-hoc
-          codesign --verify --strict --deep build/coreslot.app
+          codesign --verify --strict --deep build/Robosled.app
