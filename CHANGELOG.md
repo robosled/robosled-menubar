@@ -4,6 +4,31 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.4.0 (2026-12-14)
+
+### Changed
+
+- The app is Robosled: `Robosled.app`, bundle identifier `io.github.robosled.menubar`, installed
+  with `brew install --cask robosled/tap/robosled-menubar`. It runs the `robosled` command, found
+  in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` or on `PATH`, here and over ssh, and no
+  longer looks for `coreslot`. `ROBOSLED_STATE_DIR` and `~/.config/robosled/config.toml` replace
+  the former names.
+- Settings start afresh under the new identifier: a chosen binary, state directory and the list
+  of machines are not carried over from the coreslot menu bar, and launch at login is off until
+  it is turned on again.
+- The menu bar icon is Robosled's head. Its screen shows eyes while nothing runs, the running
+  count while jobs run (two digits at most: above 99 it shows 99), and "!" under memory pressure.
+  When robosled cannot be read, the eyes close and the whole icon is drawn at 45 %. The antenna
+  stands up while nothing runs and bends back while jobs run. Waiting commands stand beside the
+  head as parcels, one each, four at most. The icon is 22 pt wide in every state, so the menu bar
+  does not shift when a queue appears. Its label gives the full counts: "Robosled: 12 running, 2
+  waiting".
+
+### Removed
+
+- The "Show the number of waiting jobs in the menu bar" setting and the number beside the icon:
+  the parcels show the queue.
+
 ## v0.3.1 (2026-12-09)
 
 ### Changed
