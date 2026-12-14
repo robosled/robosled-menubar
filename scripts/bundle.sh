@@ -94,9 +94,9 @@ sed '/^import RobosledKit$/d' Sources/RobosledMenubar/MenuBarIcon.swift >"$work/
 cat >"$work/main.swift" <<'SWIFT'
 import AppKit
 
-enum IconState { case idle, running(fill: Int), waiting(fill: Int), pressure, unavailable }
+enum IconState: Equatable { case idle, running(Int), waiting(running: Int, waiting: Int), pressure, unavailable }
 
-let glyph = MenuBarIcon.image(for: .running(fill: 2))
+let glyph = MenuBarIcon.image(for: .running(3))
 let light = NSImage(size: glyph.size, flipped: false) { rect in
     glyph.draw(in: rect)
     NSColor.white.set()
@@ -116,7 +116,9 @@ func png(pixels: Int) -> Data {
     let tile = NSRect(x: 100 * unit, y: 100 * unit, width: 824 * unit, height: 824 * unit)
     NSColor(calibratedWhite: 0.16, alpha: 1).setFill()
     NSBezierPath(roundedRect: tile, xRadius: 185 * unit, yRadius: 185 * unit).fill()
-    light.draw(in: tile.insetBy(dx: 132 * unit, dy: 132 * unit))
+    // The glyph is 22 by 18: its width fills the tile's inner square, centred.
+    let inner = tile.insetBy(dx: 132 * unit, dy: 132 * unit), height = inner.width * glyph.size.height / glyph.size.width
+    light.draw(in: NSRect(x: inner.minX, y: inner.midY - height / 2, width: inner.width, height: height))
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!
 }

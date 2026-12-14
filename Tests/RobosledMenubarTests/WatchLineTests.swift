@@ -67,21 +67,19 @@ import Testing
         #expect(store.live!.watch.text == "It logs what it would stop and stops nothing. It would stop check now. (set in config.toml)")
     }
 
-    // Mutation: count every ticket; the dead one is counted, red. Mutation: show 0; red.
-    // Mutation: count with the setting off; red.
-    @Test func theCountBesideTheGlyph() async {
+    // The icon and its label carry this Mac's counts; nothing is drawn beside it. Mutation: count
+    // every ticket; the dead one is counted, red.
+    @Test func theIconCarriesTheCounts() async {
         let fake = FakeRobosled()
         fake.edit("tickets", 1, ["state": "stalled"])
         fake.edit("tickets", 2, ["state": "dead", "position": 0])
         let store = fake.store()
         await store.readOnce()
-        #expect(store.waitingCount == nil)
-        store.showsWaitingCount = true
-        #expect(store.waitingCount == 2)
-        #expect(MenuBarIcon.words(.waiting(fill: 1), count: store.waitingCount) == "robosled: commands waiting, 2 jobs waiting")
+        #expect(store.icon == .waiting(running: 3, waiting: 2))
+        #expect(MenuBarIcon.words(store.icon) == "Robosled: 3 running, 2 waiting")
         fake.edit("tickets", 0, ["state": "dead", "position": 0])
         fake.edit("tickets", 1, ["state": "dead", "position": 0])
         await store.readOnce()
-        #expect(store.waitingCount == nil)
+        #expect(store.icon == .running(3))
     }
 }
