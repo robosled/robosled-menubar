@@ -2,18 +2,18 @@
 import PackageDescription
 
 let package = Package(
-    name: "coreslot-menubar",
+    name: "robosled-menubar",
     platforms: [.macOS(.v26)],
     products: [
-        .executable(name: "coreslot-menubar", targets: ["CoreslotMenubar"]),
+        .executable(name: "robosled-menubar", targets: ["RobosledMenubar"]),
     ],
     targets: [
-        .target(name: "CoreslotKit"),
-        .executableTarget(name: "CoreslotMenubar", dependencies: ["CoreslotKit"]),
+        .target(name: "RobosledKit"),
+        .executableTarget(name: "RobosledMenubar", dependencies: ["RobosledKit"]),
         .testTarget(
-            name: "CoreslotKitTests", dependencies: ["CoreslotKit"], resources: [.copy("Fixtures")]),
+            name: "RobosledKitTests", dependencies: ["RobosledKit"], resources: [.copy("Fixtures")]),
         .testTarget(
-            name: "CoreslotMenubarTests", dependencies: ["CoreslotMenubar", "CoreslotKit"], resources: [.copy("Fixtures")]),
+            name: "RobosledMenubarTests", dependencies: ["RobosledMenubar", "RobosledKit"], resources: [.copy("Fixtures")]),
     ],
     swiftLanguageModes: [.v6]
 )

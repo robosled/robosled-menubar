@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the release executable, assembles build/coreslot.app, signs it and verifies the signature.
+# Builds the release executable, assembles build/Robosled.app, signs it and verifies the signature.
 #
 #   scripts/bundle.sh [--ad-hoc | --identity NAME --keychain PATH] [--version X.Y.Z[-PRE]]
 #
@@ -78,19 +78,19 @@ cd "$root"
 swift build -c release --arch arm64
 bin="$(swift build -c release --arch arm64 --show-bin-path)"
 
-app="build/coreslot.app"
+app="build/Robosled.app"
 work="build/icon"
 rm -rf "$app" "$work"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$work/AppIcon.iconset"
-cp "$bin/coreslot-menubar" "$app/Contents/MacOS/coreslot-menubar"
+cp "$bin/robosled-menubar" "$app/Contents/MacOS/robosled-menubar"
 # The linker leaves a debug map (OSO and SO entries) naming the build directory's object files, so
 # the build machine's paths would ship. strip -S removes the debug symbol table entries; it must
 # run before codesign, which seals the file's bytes.
-strip -S "$app/Contents/MacOS/coreslot-menubar"
+strip -S "$app/Contents/MacOS/robosled-menubar"
 
 # The icon is the menu bar glyph itself: MenuBarIcon.swift compiled beside a copy of IconState's
 # cases (a case added there and not here fails this compile), drawn light on a dark tile.
-sed '/^import CoreslotKit$/d' Sources/CoreslotMenubar/MenuBarIcon.swift >"$work/MenuBarIcon.swift"
+sed '/^import RobosledKit$/d' Sources/RobosledMenubar/MenuBarIcon.swift >"$work/MenuBarIcon.swift"
 cat >"$work/main.swift" <<'SWIFT'
 import AppKit
 

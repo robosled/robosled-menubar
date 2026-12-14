@@ -6,11 +6,11 @@ repository ([LICENSE](LICENSE)).
 
 ## Ground rules
 
-- **coreslot's documents are the contract.** The app reads only what coreslot documents:
-  [`status --json`](https://github.com/core-slot/coreslot/blob/v0.8.0/docs/status-json.md),
-  [the telemetry files](https://github.com/core-slot/coreslot/blob/v0.8.0/docs/telemetry.md) and
-  [the run log](https://github.com/core-slot/coreslot/blob/v0.8.0/PROTOCOL.md#20-run-log). It
-  applies none of coreslot's rules and writes nothing under the state directory.
+- **robosled's documents are the contract.** The app reads only what robosled documents:
+  [`status --json`](https://github.com/robosled/robosled/blob/v0.8.0/docs/status-json.md),
+  [the telemetry files](https://github.com/robosled/robosled/blob/v0.8.0/docs/telemetry.md) and
+  [the run log](https://github.com/robosled/robosled/blob/v0.8.0/PROTOCOL.md#20-run-log). It
+  applies none of robosled's rules and writes nothing under the state directory.
 - **No third-party dependencies.**
 - **Every test that can be broken names the mutation that turns it red**, in a one-line comment.
   Make the mutation, run the test, see it fail for that reason, and revert it.
@@ -28,11 +28,11 @@ To get the app as a bundle, signed ad hoc for your own Mac:
 
 ```sh
 scripts/bundle.sh --ad-hoc
-codesign --verify --strict --deep build/coreslot.app
+codesign --verify --strict --deep build/Robosled.app
 ```
 
 `scripts/bundle.sh` builds the release executable for Apple silicon and assembles
-`build/coreslot.app`: the executable, `Resources/Info.plist` with the version keys, and an icon
+`build/Robosled.app`: the executable, `Resources/Info.plist` with the version keys, and an icon
 drawn from the menu bar glyph. It signs the bundle with the hardened runtime and verifies the
 signature. `--version X.Y.Z` sets `CFBundleShortVersionString` and `CFBundleVersion` (0.0.0 by
 default); a pre-release suffix such as `-rc1` is left out of both, since Apple requires integers
@@ -46,17 +46,17 @@ swift test --filter StatusTests
 ```
 
 CI runs `swift build -c release`, `swift test`, then `scripts/bundle.sh --ad-hoc` and
-`codesign --verify --strict --deep build/coreslot.app`, on every pull request and on every push to
+`codesign --verify --strict --deep build/Robosled.app`, on every pull request and on every push to
 `main`.
 
 ## Fixtures
 
-The tests read recorded coreslot states from `Tests/CoreslotKitTests/Fixtures/`. They come from
-`scripts/make-fixtures.sh`, which drives a real `coreslot` in a budget of its own: a fresh, empty
+The tests read recorded robosled states from `Tests/RobosledKitTests/Fixtures/`. They come from
+`scripts/make-fixtures.sh`, which drives a real `robosled` in a budget of its own: a fresh, empty
 state directory, never the one your commands use.
 
 ```sh
-CORESLOT_STATE_DIR="$(mktemp -d)" scripts/make-fixtures.sh "$(command -v coreslot)"
+ROBOSLED_STATE_DIR="$(mktemp -d)" scripts/make-fixtures.sh "$(command -v robosled)"
 ```
 
 It runs `sleep` commands under the labels `demo:short`, `demo:long` and `demo:wait`, writes one
@@ -65,7 +65,7 @@ process name of the `memory` lines with `proc-1`, `proc-2`, …, and refuses to 
 holds another label, your user name or your home directory. Read the diff before committing it.
 
 `status-0.7.0.json` is not from the script: it is a 0.8.0 fixture with the keys 0.8.0 added
-removed by hand, so the tests cover an older coreslot. `docker-ok.json` is also by hand: the
+removed by hand, so the tests cover an older robosled. `docker-ok.json` is also by hand: the
 `status --json --docker` keys the app reads, with made-up container names, because a real Docker
 Desktop state is not repeatable and its names and images are not ours to publish. Its container ids
 are made up too: never paste an id from `docker ps` into a fixture.
@@ -87,11 +87,11 @@ The fixtures are found from the executable up to `Package.swift`, or named with
   by `SECONDS` when given: `timeline-6h:night@1800`.
 
 ```sh
-swift run coreslot-menubar --present all --appearance dark
+swift run robosled-menubar --present all --appearance dark
 ```
 
 The variants: the fixtures `idle`, `queue`, `cancelled`, `dead`, `stopped`, `no-typical` and
-`0.7.0` (an older coreslot); the queue with the watchdog `normal`, `yellow`, `red` and `floor`; the
+`0.7.0` (an older robosled); the queue with the watchdog `normal`, `yellow`, `red` and `floor`; the
 queue as a document with a notice, `degraded`, `format` (not understood) and `config-error`; a
 document of another schema, `schema-2`; no document at all, `not-found`, `state-unreadable` (exit 3,
 nothing printed), `exit-64`, `exit-70`, `malformed` and `timeout`; the queue with the local record
@@ -104,12 +104,12 @@ cannot read, `unchecked`; the Docker block over `docker-ok.json` beside a contai
 sharp; open, with twelve containers, `docker-many`, with another
 engine, `docker-other-engine`, and with no Docker Desktop VM on the Apple hypervisor,
 `docker-not-running`; closed, with Docker not answering in time, `docker-no-answer` (the others answer
-`--docker` as a coreslot that does not know it); two hours of made-up record before the queue's moment, with waits and
+`--docker` as a robosled that does not know it); two hours of made-up record before the queue's moment, with waits and
 their reasons, a watchdog stop and its restart, a run past its timeout, a silence and a failed
 reading, `night`, written under the temporary directory, and the same with the record looking off,
 `record-off-night`; and `icons`, every state of the menu bar icon. Over `status-v2-busy.json`:
 `busy`, the running rows' badges, timers and a reserve set by hand; `reserve-states`, the reserve
-field open with a value moved into range, a reserve sent, one not taken yet, and a coreslot too old
+field open with a value moved into range, a reserve sent, one not taken yet, and a robosled too old
 to set one; `queue-v2`, each ticket's own reason and a row dragged over the queue with the "Start
 now" zone; `quiet`, two quiet jobs running and a quiet waiting job; `watch-observe`, the watchdog
 only watching at red; `watch-nobody`, every job marked do-not-stop at red; `bar-byjob`, the memory
@@ -134,22 +134,22 @@ enabled, waiting for approval and not registered, and change nothing. `all` adds
 each range over the queue and over `night`, and over `record-off` and `record-off-night`, and the
 four Settings variants.
 
-Two more debug flags drive a stop through the app's own path against a real `coreslot`, without a
+Two more debug flags drive a stop through the app's own path against a real `robosled`, without a
 click: `--answer yes|no` answers every confirmation unseen and prints its text to stderr, and
 `--ask-stop LABEL` asks once to stop the first stoppable hold of that label. Use them only with
-`CORESLOT_STATE_DIR` set to a throwaway directory, for both the `coreslot run` and the app.
+`ROBOSLED_STATE_DIR` set to a throwaway directory, for both the `robosled run` and the app.
 
 `--measure PHASE:SECONDS[,PHASE:SECONDS…]` runs the live app through phases and quits: `closed`
 opens nothing, `popover` opens the popover's content and `timeline` the timeline window at 24 h, each
 in an ordinary window above the others, in place of a person who opened it. At each phase's end it
-prints to stderr the CPU time of the app and of the `coreslot` runs it reaped, from `getrusage`, as
+prints to stderr the CPU time of the app and of the `robosled` runs it reaped, from `getrusage`, as
 a share of one core; read the memory with `footprint -p <pid>` meanwhile. To measure the optimised
 code with this flag, build `swift build -c release -Xswiftc -DDEBUG --build-path <elsewhere>`; the
-release build itself has no debug flag. For example, with a few `coreslot run`s holding and waiting
-in the same throwaway `CORESLOT_STATE_DIR`:
+release build itself has no debug flag. For example, with a few `robosled run`s holding and waiting
+in the same throwaway `ROBOSLED_STATE_DIR`:
 
 ```sh
-coreslot-menubar --measure closed:600,popover:300,timeline:300
+robosled-menubar --measure closed:600,popover:300,timeline:300
 ```
 
 ## Releasing
@@ -167,7 +167,7 @@ security unlock-keychain ~/Library/Keychains/coreslot-signing.keychain-db
 Then, from a clean checkout with the release tag at `HEAD`:
 
 ```sh
-git tag -a v0.1.0 -m "coreslot-menubar 0.1.0"
+git tag -a v0.1.0 -m "robosled-menubar 0.1.0"
 scripts/release.sh 0.1.0
 ```
 
@@ -177,9 +177,9 @@ carries a debug-map entry (`OSO` or `SO`), a `/Users/` path or a debug hook (`pr
 `--answer`, `--ask-stop`, `--measure`), or that `nm` or `strings` cannot read, and an app signed by
 another team than the project's. It zips the app, submits the zip to the notary service and waits,
 staples the ticket to the app, checks the app with `spctl --assess`, zips it again as
-`build/coreslot-menubar-VERSION.zip`, opens that zip once more and assesses the app inside it, and
+`build/robosled-menubar-VERSION.zip`, opens that zip once more and assesses the app inside it, and
 prints the zip's sha256 for the cask. A locked
 keychain stops it before anything is signed, with one sentence asking for the unlock above. It
 pushes nothing and publishes nothing: pushing the tag, the GitHub release with the zip and the
 cask's new `version` and `sha256` in
-[core-slot/homebrew-tap](https://github.com/core-slot/homebrew-tap) are separate steps.
+[robosled/homebrew-tap](https://github.com/robosled/homebrew-tap) are separate steps.
