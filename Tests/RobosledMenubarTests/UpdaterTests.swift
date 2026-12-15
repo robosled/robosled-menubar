@@ -157,8 +157,9 @@ private final class UpdateRig: Sendable {
 
     // Check now while the schedule's check is under way, or the schedule while Check now's is:
     // one read, which both wait for, and the main actor free meanwhile. Mutation: a check that
-    // returns while another is under way (the loop then spins on the main actor); red, by the
-    // time limit.
+    // returns while another is under way (the loop then spins on the main actor). That mutant
+    // hangs rather than fails: the time limit cannot interrupt a main actor that never yields, so
+    // what ends the run is the CI job's 30-minute timeout.
     @Test(.timeLimit(.minutes(1))) func checksUnderWayAreShared() async throws {
         let rig = try UpdateRig()
         rig.held.withLock { $0 = true }
