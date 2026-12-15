@@ -16,7 +16,7 @@ struct RobosledApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            PopoverView(store: delegate.store, openTimeline: delegate.showTimeline)
+            PopoverView(store: delegate.store, openTimeline: delegate.showTimeline, updater: delegate.updater)
                 .background(WindowVisibility { delegate.store.setVisible(.popover, $0) })
         } label: {
             MenuBarLabel(store: delegate.store, delegate: delegate)
@@ -32,7 +32,7 @@ struct RobosledApp: App {
         .defaultLaunchBehavior(.suppressed)
 
         Settings {
-            SettingsView(store: delegate.store, loginItem: delegate.loginItem)
+            SettingsView(store: delegate.store, loginItem: delegate.loginItem, updater: delegate.updater)
         }
     }
 }

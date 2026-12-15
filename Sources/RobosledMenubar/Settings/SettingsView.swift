@@ -3,16 +3,18 @@ import RobosledKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// This app's version and how to update it, the robosled in use and another to choose, a state
+/// This app's version and its update checks, the robosled in use and another to choose, a state
 /// directory for development, and launch at login as the system has it.
 struct SettingsView: View {
     let store: Store
     let loginItem: LoginItem
+    var updater: Updater? = nil
 
     var body: some View {
         Form {
             ReserveSection(store: store)
             AppSection()
+            if let updater { UpdatesSection(updater: updater) }
             BinarySection(store: store)
             StateDirSection(store: store)
             MachinesSettings(store: store)
@@ -28,23 +30,11 @@ struct SettingsView: View {
     }
 }
 
-/// This app's version, and the Homebrew command that updates it, to copy into Terminal: the app
-/// opens no network connection and runs no `brew` itself.
+/// This app's version; Updates, below it, checks for a newer one.
 private struct AppSection: View {
-    static let update = "brew upgrade --cask robosled-menubar"
-
     var body: some View {
         Section("robosled-menubar") {
             LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development build")
-            LabeledContent("Update, if installed with Homebrew") {
-                HStack {
-                    Text(Self.update).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                    Button("Copy") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(Self.update, forType: .string)
-                    }
-                }
-            }
         }
     }
 }

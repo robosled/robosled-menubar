@@ -14,10 +14,26 @@ process of that user trusted.
 
 ## Scope
 
-The app runs no program but the `robosled` it found and, for the machines listed in Settings,
-`/usr/bin/ssh`; it opens no network connection of its own and never writes into robosled's state
-directory. It finds `robosled` in `~/.local/bin` first, with no
-signature check: whoever can write there already decides what the user's shell runs.
+The app runs no program but the `robosled` it found, for the machines listed in Settings
+`/usr/bin/ssh`, and, when the person presses Update, Homebrew's `brew` from `/opt/homebrew/bin` or
+`/usr/local/bin`. It never writes into robosled's state directory. It finds `robosled` in
+`~/.local/bin` first, with no signature check: whoever can write there already decides what the
+user's shell runs.
+
+Its one network connection of its own is the update check: an unauthenticated HTTPS request to
+api.github.com for the latest release of robosled/robosled and robosled/robosled-menubar, once a
+day while "Check for updates daily" is on (the default), an hour after a failed check, and on Check
+now. It sends GitHub the Mac's address and a fixed User-Agent, and nothing else. Update itself
+downloads through `brew`.
+
+## The update control
+
+The adversary controls GitHub's answer or the path to it. The answer decides only what is shown:
+its tag is read as three numbers and compared with the versions installed, and nothing from it
+reaches a command line or a path. Every `brew` command is built from fixed names
+(`brew upgrade --formula robosled/tap/robosled`, `brew upgrade --cask
+robosled/tap/robosled-menubar`), and runs only when the person presses Update. What gets installed
+is the tap's formula or cask, whose sha256 Homebrew checks; the API cannot move that anchor.
 
 Its actions are robosled's own commands, run with their arguments as an array, and, here, stopping
 a running command with a `SIGTERM` after a confirmation. On another machine each is one `ssh` call

@@ -33,8 +33,9 @@ default, that robosled leaves to you, written with `robosled memory <N>%`. Under
 everything outside robosled uses now and how much that leaves. Raising it stops no running job;
 new ones wait. The popover shows it as **Custom reserve**. A robosled before 0.17 shows neither.
 
-The app never writes into robosled's state directory and opens no network connection of its own:
-it runs the `robosled` binary it found and, for other machines, `/usr/bin/ssh`. Every number it
+The app never writes into robosled's state directory. Its one network connection of its own is the
+update check below; otherwise it runs the `robosled` binary it found, for other machines
+`/usr/bin/ssh`, and `brew` when you press Update. Every number it
 shows is one robosled reports, or is marked as a forecast, except what outside robosled is made
 of, which the app reads from this Mac's process table, and from `ps` on another machine.
 
@@ -76,6 +77,27 @@ brew install --cask robosled/tap/robosled-menubar
 
 The cask does not install robosled, so an existing robosled (for example in `~/.local/bin`) is the
 one the app uses. To build from source, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Updates
+
+Once a day, at launch when the last check is a day old, an hour after a check that failed, and
+when you press "Check now", the app asks api.github.com for the latest release of robosled/robosled
+and robosled/robosled-menubar, without an account, and compares it with the robosled it uses and
+its own version. When one is newer, the popover and Settings, Updates, say "Update available" with
+an Update button:
+
+- What Homebrew installed (the robosled in use under brew's prefix, the app in an Applications
+  folder) is upgraded with `brew upgrade --formula robosled/tap/robosled` and
+  `brew upgrade --cask robosled/tap/robosled-menubar`. The app keeps running while brew replaces
+  it, and restarts once the installed version changed. When the tap does not have the release yet,
+  the app says so and changes nothing.
+- For anything else the button shows the command to run, with a Copy button, and runs nothing:
+  `install.sh` for a robosled in `~/.local/bin`, the tap's `brew install` otherwise.
+
+GitHub's answer only decides what is shown; no part of it reaches a command or a path, and what is
+installed is the tap's formula or cask, whose checksum Homebrew checks. To stop the daily check,
+turn off "Check for updates daily" in Settings, Updates; the app then contacts GitHub only when you
+press "Check now", and `brew` downloads only when you press Update.
 
 ## Verify the download
 

@@ -5,6 +5,12 @@ import RobosledKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = Store(feed: AppDelegate.feed())
     let loginItem = LoginItem()
+    private(set) lazy var updater = Updater(
+        fetch: store.feed.fetch, runner: store.feed.runner, defaults: store.feed.keepsChoices ? .standard : nil,
+        installed: { [store] in
+            Updater.Installed(robosled: store.binary,
+                              app: (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap { Version($0) })
+        })
     /// Set by the menu bar label, the one view that lives as long as the app.
     var openTimeline: (() -> Void)?
 
@@ -21,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         store.start()
+        updater.start()
         #if DEBUG
         Present.measureIfAsked(store: store)
         #endif

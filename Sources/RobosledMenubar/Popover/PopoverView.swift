@@ -26,6 +26,8 @@ struct PopoverView: View {
     let openTimeline: () -> Void
     /// The screen whose height caps the popover's; nil for the one its window is on.
     var screen: (any ScreenFrames)? = nil
+    /// Offers newer releases under the header; none in a fixture.
+    var updater: Updater? = nil
     @State private var windowScreen: NSScreen?
     /// This Mac's outside and Docker blocks, closed with the popover.
     @State private var disclosures = Disclosures()
@@ -42,7 +44,7 @@ struct PopoverView: View {
         let here: PopoverModel.Live? = if host == nil, case .live(let l) = model.body { l } else { nil }
         PopoverStack(cap: PopoverModel.maxHeight(on: screen ?? windowScreen ?? NSScreen.main)) {
             HeaderView(model: model, openTimeline: openTimeline, host: host) { store.shownHost = nil }
-            if let host { HostLine(store: store, host: host) }
+            if let host { HostLine(store: store, host: host) } else if let updater { UpdateLine(updater: updater) }
             ScrollViewReader { proxy in
                 ScrollView { VStack(alignment: .leading, spacing: 0) { content(model, host: host, here: here, proxy: proxy) } }
                     .scrollBounceBehavior(.basedOnSize)

@@ -6,6 +6,18 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+
+- Update checks. Once a day, at launch when the last check is a day old, and an hour after a check
+  that failed, the app asks api.github.com for the latest releases of robosled and of itself;
+  Settings, Updates, has "Check for updates daily" (on by default), "Check now", and what the last
+  check found or why it failed. When one is newer, the popover and Settings say "Update available:
+  robosled 1.1.0, menu bar 0.5.0" with an Update button. It upgrades with Homebrew what Homebrew
+  installed, robosled first and then the app, which keeps running while brew replaces it and
+  restarts once the version changed; when the tap does not have the release yet it says so. For
+  anything else it shows the command to run, with a Copy button. The Homebrew command that
+  Settings showed to copy is gone.
+
 ### Changed
 
 - The app is Robosled: `Robosled.app`, bundle identifier `io.github.robosled.menubar`, installed
