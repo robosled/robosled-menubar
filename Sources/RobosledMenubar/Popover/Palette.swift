@@ -96,6 +96,15 @@ enum Palette {
         return x < r.maxX ? out + [CGRect(x: x, y: r.minY, width: r.maxX - x, height: r.height)] : out
     }
 
+    /// Parts of `widths` laid left to right across `size`, parted as `parted` parts them.
+    static func bar(_ widths: [CGFloat], _ size: CGSize) -> [CGRect] {
+        var x: CGFloat = 0
+        return parted(widths.map { w in
+            defer { x += w }
+            return CGRect(x: x, y: 0, width: w, height: size.height)
+        })
+    }
+
     /// The parts with a 1 pt gap where two touch, cut from the wider of the two so that a part under
     /// 2 pt still shows; none between two parts under 3 pt.
     static func parted(_ parts: [CGRect]) -> [CGRect] {
@@ -108,16 +117,16 @@ enum Palette {
     }
 }
 
-/// A row's zone on the bar, as the bar draws it; the same room is kept for a row without one.
-struct ZoneSwatch: View {
-    let docker: Bool
-    let zone: Int?
+/// A legend item's or a row's 8 pt square, drawn as its part of a bar is; empty, it keeps the room.
+struct Swatch: View {
+    let draw: (inout Sketcher, CGRect) -> Void
+
+    init(draw: @escaping (inout Sketcher, CGRect) -> Void) { self.draw = draw }
+    init(_ kind: MemoryModel.Kind?) { draw = { c, r in if let kind { Palette.draw(&c, r, kind) } } }
 
     var body: some View {
-        Sketch { context, size in
-            if let zone { Palette.draw(&context, CGRect(origin: .zero, size: size), .zone(docker: docker, index: zone)) }
-        }
-        .frame(width: 8, height: 8).clipShape(RoundedRectangle(cornerRadius: 2)).accessibilityHidden(true)
+        Sketch { context, size in draw(&context, CGRect(origin: .zero, size: size)) }
+            .frame(width: 8, height: 8).clipShape(RoundedRectangle(cornerRadius: 2)).accessibilityHidden(true)
     }
 }
 

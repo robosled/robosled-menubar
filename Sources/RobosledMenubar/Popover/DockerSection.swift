@@ -38,11 +38,7 @@ struct DockerSection: View {
         if !model.bar.isEmpty {
             let total = Double(max(1, model.bar.reduce(0) { $0 + $1.mib }))
             Sketch { context, size in
-                var x: CGFloat = 0
-                let parts = Palette.parted(model.bar.map { part in
-                    defer { x += size.width * Double(part.mib) / total }
-                    return CGRect(x: x, y: 0, width: size.width * Double(part.mib) / total, height: size.height)
-                })
+                let parts = Palette.bar(model.bar.map { size.width * Double($0.mib) / total }, size)
                 for (part, rect) in zip(model.bar, parts) { Self.draw(&context, rect, part.kind) }
             }
             .frame(height: 8)
@@ -51,8 +47,7 @@ struct DockerSection: View {
             FlowLayout {
                 ForEach(model.bar, id: \.text) { part in
                     HStack(spacing: 4) {
-                        Sketch { context, size in Self.draw(&context, CGRect(origin: .zero, size: size), part.kind) }
-                            .frame(width: 8, height: 8).clipShape(RoundedRectangle(cornerRadius: 2))
+                        Swatch { Self.draw(&$0, $1, part.kind) }
                         Text(part.text)
                     }
                 }
@@ -74,7 +69,7 @@ struct DockerSection: View {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(model.rows) { row in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        ZoneSwatch(docker: true, zone: zones.firstIndex { $0.name == row.name })
+                        Swatch(zones.firstIndex { $0.name == row.name }.map { .zone(docker: true, index: $0) })
                         VStack(alignment: .leading, spacing: 0) {
                             Text(row.name).lineLimit(1).truncationMode(.middle)
                             Text(row.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)

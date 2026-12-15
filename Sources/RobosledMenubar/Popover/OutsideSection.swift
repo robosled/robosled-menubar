@@ -50,7 +50,7 @@ extension Store {
             "The process table could not be read: \(row.name) was not quit."
         }
         guard let refused else { return true }
-        failure = (refused, now.addingTimeInterval(10))
+        showFailure(refused)
         Log.actions.say("quit: \(refused)")
         return false
     }
@@ -60,7 +60,7 @@ extension Store {
         let containers = if case .section(let s)? = dockerShown { s.containers.count } else { 0 }
         let alert = OutsideList.quitAlert(row, holds: document?.holds ?? [], containers: containers, vmMiB: MemoryBar.docker(dockerShown))
         var q = quitting
-        let called = q.quit(row.app, alert: alert, now: now) { ask($0.title, $0.message, $0.confirm) && runsNoJob(row) }
+        let called = q.quit(row.app, alert: alert, now: now) { ask($0) && runsNoJob(row) }
         quitting = q
         Log.actions.say("quit: \(called ? "terminate() called" : "nothing called") for \(row.name), pid \(row.app.processIdentifier)")
         guard called else { return }
@@ -74,7 +74,7 @@ extension Store {
     /// The second confirmation, then a force quit, while the app has not quit 10 s after Quit.
     func askToForceQuit(_ row: OutsideList.Row) {
         var q = quitting
-        let called = q.forceQuit(row.app, alert: OutsideList.forceQuitAlert(row), now: now) { ask($0.title, $0.message, $0.confirm) }
+        let called = q.forceQuit(row.app, alert: OutsideList.forceQuitAlert(row), now: now) { ask($0) }
         quitting = q
         Log.actions.say("force quit: \(called ? "forceTerminate() called" : "nothing called") for \(row.name), pid \(row.app.processIdentifier)")
     }
@@ -145,7 +145,7 @@ struct OutsideListView: View {
                 if let other = list.other(outsideMiB: outsideMiB) {
                     Button { withAnimation(.easeInOut(duration: 0.2)) { otherOpen.toggle() } } label: {
                         HStack(spacing: 6) {
-                            ZoneSwatch(docker: false, zone: otherZone)
+                            Swatch(otherZone.map { .zone(docker: false, index: $0) })
                             Image(systemName: otherOpen ? "chevron.down" : "chevron.right").font(.caption2)
                             Text("Other")
                             Spacer(minLength: 6)
@@ -156,7 +156,7 @@ struct OutsideListView: View {
                     .buttonStyle(.plain)
                     .accessibilityValue(otherOpen ? "open" : "closed")
                     TwoToneBar(tone: tone(other.ramMiB, other.compressedMiB), zone: otherZone).padding(.vertical, 2)
-                    Text(other.detail).font(.caption2).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).padding(.leading, 14)
+                    DetailLine(text: other.detail)
                     if otherOpen {
                         VStack(alignment: .leading, spacing: 3) {
                             ScrollsPast(count: other.rows.count, rowHeight: 41) {
@@ -178,8 +178,7 @@ struct OutsideListView: View {
                 }
                 if let line = list.compressorLine(outsideMiB: outsideMiB) {
                     HStack {
-                        Sketch { context, size in Palette.draw(&context, CGRect(origin: .zero, size: size), .compressed) }
-                            .frame(width: 8, height: 8).clipShape(RoundedRectangle(cornerRadius: 2)).accessibilityHidden(true)
+                        Swatch(.compressed)
                         Text(line.text)
                         Spacer(minLength: 6)
                         Text(Formatting.gib(line.mib)).monospacedDigit()
@@ -207,7 +206,7 @@ private struct YoursView: View {
     var body: some View {
         Button { open.toggle() } label: {
             HStack {
-                ZoneSwatch(docker: false, zone: zone)
+                Swatch(zone.map { .zone(docker: false, index: $0) })
                 Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption2)
                 Text(list.yours.name)
                 Spacer(minLength: 6)
@@ -218,7 +217,7 @@ private struct YoursView: View {
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
         TwoToneBar(tone: tone, zone: zone).padding(.vertical, 2)
-        Text(list.yours.detail).font(.caption2).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).padding(.leading, 14)
+        DetailLine(text: list.yours.detail)
         if open {
             ForEach(list.yoursTop, id: \.name) { p in
                 HStack {
@@ -253,7 +252,7 @@ private struct OutsideRowView: View {
                 Text("also " + row.also.joined(separator: ", ")).font(.caption2).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 14)
             }
             TwoToneBar(tone: tone, zone: zone).padding(.vertical, 2)
-            Text(row.detail).font(.caption2).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).padding(.leading, 14)
+            DetailLine(text: row.detail)
         }
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
@@ -262,7 +261,7 @@ private struct OutsideRowView: View {
     /// The name, what is offered, the shortfall bar and the size.
     private var line: some View {
         HStack(spacing: 6) {
-            ZoneSwatch(docker: false, zone: zone)
+            Swatch(zone.map { .zone(docker: false, index: $0) })
             Text(row.name).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 6)
             if row.runsJobs {
@@ -276,19 +275,19 @@ private struct OutsideRowView: View {
             }
             if let bar {
                 if bar.enoughAlone { Text("enough alone").foregroundStyle(.orange) }
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.primary.opacity(0.08))
-                        Capsule().fill(.orange).frame(width: g.size.width * bar.fill)
-                    }
-                }
-                .frame(width: 36, height: 4)
-                .accessibilityHidden(true)
+                ProgressBar(fraction: bar.fill, color: .orange).frame(width: 36, height: 4).accessibilityHidden(true)
             }
             Text(Formatting.gib(row.mib)).monospacedDigit().frame(width: 52, alignment: .trailing)
         }
         .frame(minHeight: 17)
     }
+}
+
+/// The figures under a row's bar.
+private struct DetailLine: View {
+    let text: String
+
+    var body: some View { Text(text).font(.caption2).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).padding(.leading, 14) }
 }
 
 /// A row's memory in RAM, hatched in its zone's colour (Other's grey without one), then its

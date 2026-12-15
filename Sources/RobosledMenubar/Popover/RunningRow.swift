@@ -165,7 +165,7 @@ private struct RunClock: View {
     let now: () -> Date
 
     var body: some View {
-        let start = Date(timeIntervalSince1970: Double(startNS) / 1e9)
+        let start = Date(nanoseconds: startNS)
         SwiftUI.TimelineView(.periodic(from: start, by: now().timeIntervalSince(start) < 60 ? 1 : 60)) { _ in
             let s = max(0, now().nanosecondsSince1970 - startNS) / 1_000_000_000
             Text("1h 05m").hidden().overlay(alignment: .trailing) { Text(RunTimer.text(startNS: startNS, now: now())) }

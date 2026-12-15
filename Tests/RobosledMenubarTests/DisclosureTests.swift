@@ -144,9 +144,9 @@ import Testing
     @Test func aClosedBlockIsOnePart() {
         let parts: [(MemoryModel.Kind, Double, String)] = [(.zone(docker: false, index: 0), 0.2, "Safari"), (.compressed, 0.1, "compressed"),
             (.outside, 0.1, "outside 19.2 GiB"), (.zone(docker: true, index: 0), 0.05, "db"), (.docker, 0.05, "Docker 4.8 GiB"), (.used, 0.5, "robosled")]
-        let bar = parts.enumerated().map { MemoryModel.Segment(id: $0, kind: $1.0, fraction: $1.1, hover: $1.2) }
+        let bar = parts.map { MemoryModel.Segment(kind: $0.0, fraction: $0.1, hover: $0.2) }
         let closed = MemoryModel.collapsed(bar, outside: false, docker: false)
-        #expect(closed.map(\.kind) == [.outside, .docker, .used] && closed.map(\.id) == [0, 1, 2])
+        #expect(closed.map(\.kind) == [.outside, .docker, .used])
         #expect(closed.map(\.hover) == ["outside 19.2 GiB", "Docker 4.8 GiB", "robosled"] && abs(closed[0].fraction - 0.4) < 1e-9)
         #expect(MemoryModel.collapsed(bar, outside: true, docker: false).map(\.kind) == [.zone(docker: false, index: 0), .compressed, .zone(docker: false, index: Palette.otherIndex), .docker, .used])
         #expect(MemoryModel.collapsed(bar, outside: false, docker: true).map(\.kind) == [.outside, .zone(docker: true, index: 0), .zone(docker: true, index: Palette.otherIndex), .used])

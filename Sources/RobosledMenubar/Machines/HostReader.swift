@@ -116,7 +116,7 @@ final class HostReader {
         let known = { (id: RobosledID) in m.state.document.map { d in d.holds.contains { $0.id == id.description } || d.tickets.contains { $0.id == id.description } } == true }
         if let why = gate(host)?.why ?? (action.ids.allSatisfy(known) ? nil : "the job is no longer in its reading") {
             let text = Words.notSent(action, host: host, why: why)
-            machines[host]?.note = (text, now.addingTimeInterval(10))
+            machines[host]?.note = (text, now.addingTimeInterval(Store.failureShownFor))
             return Log.actions.say(text)
         }
         machines[host]?.acting = (action, "\(action.word) on \(SafeText.display(host))…")
@@ -125,7 +125,7 @@ final class HostReader {
         let note = Words.remote(outcome, host: host, action: action)
         Log.actions.say("\(action.argv[0]) on \(SafeText.display(host)): \(note ?? "done")", failure: note != nil)
         machines[host]?.acting = nil
-        machines[host]?.note = note.map { ($0, now.addingTimeInterval(10)) }
+        machines[host]?.note = note.map { ($0, now.addingTimeInterval(Store.failureShownFor)) }
         machines[host]?.rereads = 2
         read(host)
     }

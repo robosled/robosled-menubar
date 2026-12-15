@@ -67,7 +67,7 @@ final class Rig: Sendable {
         feed.ssh = ssh
         let store = Store(feed: feed)
         store.hostNames = hosts
-        store.ask = { _, _, _ in Issue.record("nothing asks here"); return false }
+        store.ask = { _ in Issue.record("nothing asks here"); return false }
         return store
     }
 }
@@ -241,7 +241,7 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
         let rig = try Rig()
         let (store, doc) = await read(rig)
         var asked: [String] = []
-        store.ask = { title, _, _ in asked.append(title); return true }
+        store.ask = { asked.append($0.title); return true }
         let t = doc.tickets[0]
         store.askToCancel(t, host: "test-host")
         await waitFor("the cancel") { !rig.robosledCalls.isEmpty }

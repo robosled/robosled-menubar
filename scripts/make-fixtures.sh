@@ -172,18 +172,14 @@ kill -TERM "$hold"
 finish "$hold" 143
 "$robosled" report --days 1 --json >"$stage/report.json" || die "report --json failed"
 
-# The state directory's path becomes a placeholder and process names become proc-1, proc-2, ...;
-# then nothing may name another label, a temporary directory, the user or home.
+# The state directory's path becomes a placeholder; then nothing may name another label, a
+# temporary directory, the user or home.
 python3 -I - "$stage" "$(id -un)" "$HOME" "$state" "$(cd "$state" && pwd -P)" <<'PY'
 import json, os, sys
 
 stage, user, home = sys.argv[1], sys.argv[2], sys.argv[3]
 state_paths = sorted({sys.argv[4], sys.argv[5]}, key=len, reverse=True)
 placeholder = "/tmp/robosled-fixture-state"
-names = {}
-
-def alias(name):
-    return names.setdefault(name, "proc-%d" % (len(names) + 1))
 
 def labels(value, path):
     if isinstance(value, dict):
@@ -204,22 +200,8 @@ files = sorted(os.path.join(d, f) for d, _, fs in os.walk(stage) for f in fs)
 for path in files:
     with open(path, encoding="utf-8") as f:
         lines = [placed(line) for line in f]
-    if not path.endswith(".jsonl"):
-        with open(path, "w", encoding="utf-8") as f:
-            f.writelines(lines)
-        continue
-    out = []
-    for line in lines:
-        o = json.loads(line)
-        if o.get("e") == "memory":
-            for p in o.get("top") or []:
-                p["name"] = alias(p["name"])
-            if o.get("vm"):
-                o["vm"]["name"] = alias(o["vm"]["name"])
-            line = json.dumps(o, separators=(",", ":"), ensure_ascii=False) + "\n"
-        out.append(line)
     with open(path, "w", encoding="utf-8") as f:
-        f.writelines(out)
+        f.writelines(lines)
 
 bad = []
 for path in files:

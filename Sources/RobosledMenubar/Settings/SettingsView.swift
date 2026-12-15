@@ -34,7 +34,7 @@ struct SettingsView: View {
 private struct AppSection: View {
     var body: some View {
         Section("robosled-menubar") {
-            LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development build")
+            LabeledContent("Version", value: AppDelegate.version ?? "development build")
         }
     }
 }

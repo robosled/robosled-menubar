@@ -25,6 +25,7 @@ struct Feed: Sendable {
     var signal: @Sendable (pid_t, Int32) -> Int32 = { kill($0, $1) == 0 ? 0 : errno }
     /// The choices made in Settings are kept in the app's defaults; a fixture keeps none.
     var keepsChoices = false
+    var defaults: UserDefaults? { keepsChoices ? .standard : nil }
     /// What the outside list is built from: the process table, and the session's apps. Only
     /// `live` reads the real ones; by default nothing is listed, so no test can reach them. Both
     /// are read off the main actor.
@@ -53,7 +54,6 @@ private struct NoProcesses: ProcessTable {
 final class Store {
     private(set) var reading: StatusReading?
     /// When `reading` was taken, by `feed.clock`.
-    private(set) var readAt: Date?
     private(set) var binary: RobosledBinary?
     private(set) var record = RecordSnapshot()
     private(set) var recordState: RecordState = .unknown
@@ -105,14 +105,14 @@ final class Store {
     /// Chosen in Settings: the `ssh` hosts shown under Machines, as typed; none by default.
     var hostNames: [String] {
         didSet {
-            defaults?.set(hostNames, forKey: Self.hostsKey)
+            feed.defaults?.set(hostNames, forKey: Self.hostsKey)
             hostReader.set(hosts: hostNames)
         }
     }
     /// The machine whose detail the popover shows; nil for this Mac.
     var shownHost: String? { didSet { hostReader.shown = shownHost } }
     /// Asks before an action: a standard alert; a test answers instead.
-    @ObservationIgnored var ask: @MainActor (_ title: String, _ message: String, _ confirm: String) -> Bool = Confirm.ask
+    @ObservationIgnored var ask: @MainActor (AlertText.Alert) -> Bool = Confirm.ask
 
     @ObservationIgnored let feed: Feed
     let hostReader: HostReader
@@ -137,7 +137,7 @@ final class Store {
 
     init(feed: Feed) {
         self.feed = feed
-        let defaults = feed.keepsChoices ? UserDefaults.standard : nil
+        let defaults = feed.defaults
         chosenBinary = defaults?.url(forKey: Self.binaryKey)
         chosenStateDir = defaults?.url(forKey: Self.stateDirKey)
         hostNames = defaults?.stringArray(forKey: Self.hostsKey) ?? []
@@ -145,19 +145,20 @@ final class Store {
         hostReader.set(hosts: hostNames)
     }
 
-    private var defaults: UserDefaults? { feed.keepsChoices ? .standard : nil }
+    /// The chosen state directory, as `robosled` reads it from the environment.
+    var stateDirOverlay: [String: String] { chosenStateDir.map { ["ROBOSLED_STATE_DIR": $0.path] } ?? [:] }
 
     /// The feed's runner, with the chosen state directory laid over each run's environment.
     private var runner: Runner {
-        guard let dir = chosenStateDir else { return feed.runner }
-        let (base, extra) = (feed.runner, ["ROBOSLED_STATE_DIR": dir.path])
+        let (base, extra) = (feed.runner, stateDirOverlay)
+        guard !extra.isEmpty else { return base }
         return Runner { await base.run($0, $1, environment: ($2 ?? [:]).merging(extra) { $1 }, timeout: $3) }
     }
 
     /// Another `robosled`, or nil for the one found; the app starts over with it.
     func choose(binary url: URL?) {
         chosenBinary = url
-        defaults?.set(url, forKey: Self.binaryKey)
+        feed.defaults?.set(url, forKey: Self.binaryKey)
         Log.settings.say("robosled chosen: \(url?.path ?? "the one found")")
         restart()
     }
@@ -165,7 +166,7 @@ final class Store {
     /// Another state directory, or nil for robosled's own; the app starts over with it.
     func choose(stateDir url: URL?) {
         chosenStateDir = url
-        defaults?.set(url, forKey: Self.stateDirKey)
+        feed.defaults?.set(url, forKey: Self.stateDirKey)
         Log.settings.say("state directory chosen: \(url?.path ?? "robosled's own")")
         restart()
     }
@@ -231,7 +232,7 @@ final class Store {
         Log.actions.say("cancel asked: ticket \(id)")
         Task {
             defer { acting = false }
-            guard Confirm.ask(AlertText.cancel(ticket)) else { return Log.actions.say("cancel declined: ticket \(id)") }
+            guard ask(AlertText.cancel(ticket)) else { return Log.actions.say("cancel declined: ticket \(id)") }
             switch await cancel(cid, using: binary, runner: runner) {
             case .requested:
                 Log.actions.say("cancel requested: ticket \(id)")
@@ -259,7 +260,7 @@ final class Store {
         Task {
             defer { acting = false }
             let end = await stop(holdName: hold.name, using: binary, runner: runner, inspector: inspector,
-                                 ask: { @MainActor in Confirm.ask(AlertText.stop(hold, pid: $0, facts: $1)) }, signal: feed.signal)
+                                 ask: { @MainActor [ask] in ask(AlertText.stop(hold, pid: $0, facts: $1)) }, signal: feed.signal)
             // The pid and the start time of one read: the check that ended it, or the last before the signal.
             let who = { (r: (pid: pid_t?, started: Int64?)) in "pid \(r.pid.map(String.init) ?? String(hold.pid)), started \(r.started.map(String.init) ?? "unknown"), hold \(name)" }
             switch end {
@@ -281,7 +282,7 @@ final class Store {
     /// Asks `alert`, then runs `action` on `host`; nothing for an id outside the grammar.
     private func remote(_ alert: AlertText.Alert, _ action: RobosledAction?, on host: String) {
         guard let action else { return }
-        Task { if ask(alert.title, alert.message, alert.confirm) { await hostReader.act(action, on: host) } }
+        Task { if ask(alert) { await hostReader.act(action, on: host) } }
     }
 
     /// Runs `action` with the `robosled` in use; `then` sees how it ended before the next reading
@@ -307,9 +308,15 @@ final class Store {
     }
 
     private func fail(_ what: String, _ text: String) {
-        failure = (text, now.addingTimeInterval(10))
+        showFailure(text)
         Log.actions.say("\(what): \(text)", failure: true)
     }
+
+    /// How long a failure line, or a machine's note, stays.
+    static let failureShownFor: TimeInterval = 10
+
+    /// The failure line under the lists, for `failureShownFor`.
+    func showFailure(_ text: String) { failure = (text, now.addingTimeInterval(Self.failureShownFor)) }
 
     /// The one polling loop; a new choice in Settings cancels it from outside and starts another.
     private func run(_ generation: Int) async {
@@ -345,7 +352,7 @@ final class Store {
 
     func ingest(_ r: StatusReading) async {
         let at = feed.clock()
-        (reading, readAt) = (r, at)
+        reading = r
         settle(document)
         transitions.reading(r).forEach(Log.status.say)
         let doc = document
@@ -418,7 +425,6 @@ struct RecordSnapshot: Sendable {
     var tracks = HoldTracks()
     /// Memory over time from the samples, one series per range.
     var series = Dictionary(uniqueKeysWithValues: Series.Range.allCases.map { ($0, Series(range: $0)) })
-    var memory: MemoryLine?
     /// The run log's last 24 hours, oldest first.
     var finished: [RunLogLine] = []
     /// How many sample lines the last update read.
@@ -447,7 +453,7 @@ actor RecordReader {
             events = JSONLTail(stateDir: stateDir, log: .events)
             runLog = JSONLTail(stateDir: stateDir, log: .runs)
         }
-        let (cut, atNS) = (at.addingTimeInterval(-Double(Self.keepS)), at.nanosecondsSince1970)
+        let cut = at.addingTimeInterval(-Double(Self.keepS))
         let cutNS = cut.nanosecondsSince1970
         (snapshot.newSamples, snapshot.errors) = (0, [])
         drain(&samples) { line in
@@ -457,13 +463,7 @@ actor RecordReader {
             for r in Series.Range.allCases { snapshot.series[r]?.add(s, now: at) }
         }
         drain(&events) { line in
-            if let e = EventLine(line: line) {
-                if e.timeNS >= cutNS { snapshot.runs.apply(e) }
-            } else if let m = MemoryLine(line: line), placed(m.timeNS, nowNS: atNS, spanS: Self.keepS),
-                      // The newest usable line by its time, as the series places samples.
-                      !(snapshot.memory.map { placed($0.timeNS, nowNS: atNS, spanS: Self.keepS) && $0.timeNS > m.timeNS } ?? false) {
-                snapshot.memory = m
-            }
+            if let e = EventLine(line: line), e.timeNS >= cutNS { snapshot.runs.apply(e) }
         }
         drain(&runLog) { line in
             if let r = RunLogLine(line: line), r.timeNS >= cutNS { snapshot.finished.append(r) }

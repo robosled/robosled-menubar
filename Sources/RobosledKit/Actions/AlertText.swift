@@ -8,6 +8,8 @@ package enum AlertText {
         package let message: String
         /// The button that acts; "Cancel" is the other one, and the default.
         package let confirm: String
+
+        package init(title: String, message: String, confirm: String) { (self.title, self.message, self.confirm) = (title, message, confirm) }
     }
 
     /// How much of a command line the stop confirmation shows.

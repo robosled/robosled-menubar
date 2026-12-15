@@ -132,41 +132,6 @@ package struct EventLine: JSONLine, Sendable, Equatable {
     }
 }
 
-/// The machine-wide `memory` line of `events.jsonl`: the largest processes, by name.
-package struct MemoryLine: JSONLine, Sendable, Equatable {
-    package let timeNS: Int64
-    package let top: [Process]
-    /// The largest of the Docker VM's processes; nil when none runs, or when it does not decode,
-    /// which costs the line nothing.
-    package let vm: Process?
-
-    package struct Process: Decodable, Sendable, Equatable {
-        package let name: String
-        package let footprintMiB: Int64
-
-        enum CodingKeys: String, CodingKey {
-            case name
-            case footprintMiB = "footprint_mib"
-        }
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case v, e, top, vm
-        case timeNS = "time_ns"
-    }
-
-    package init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        try c.checkSchema(.v)
-        guard try c.decode(String.self, forKey: .e) == "memory" else {
-            throw DecodingError.dataCorruptedError(forKey: .e, in: c, debugDescription: "not a memory line")
-        }
-        timeNS = try c.decode(.timeNS, in: Clamp.time)
-        top = try c.decodeIfPresent([Process].self, forKey: .top) ?? []
-        vm = (try? c.decodeIfPresent(Process.self, forKey: .vm)) ?? nil
-    }
-}
-
 extension SampleLine {
     package init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -222,12 +187,5 @@ extension EventLine.Waiting {
         self.init(
             reason: try c.decode(String.self, forKey: .reason), noPass: try c.decodeIfPresent(String.self, forKey: .noPass),
             ahead: try c.decodeIfPresent(String.self, forKey: .ahead), roomMiB: try c.decodeIfPresent(.roomMiB, in: Clamp.signed))
-    }
-}
-
-extension MemoryLine.Process {
-    package init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        (name, footprintMiB) = (try c.decode(String.self, forKey: .name), try c.decode(.footprintMiB, in: Clamp.amount))
     }
 }

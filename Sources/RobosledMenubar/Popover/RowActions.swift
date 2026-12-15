@@ -126,7 +126,7 @@ extension Store {
         if AlertText.startNowAsks(t, mem: doc.mem, watch: doc.watch) {
             beforeAsking()
             let alert = AlertText.startNow(t, mem: doc.mem, holds: doc.holds, host: host)
-            guard ask(alert.title, alert.message, alert.confirm) else { return }
+            guard ask(alert) else { return }
         }
         if let host { return await hostReader.act(.start(id), on: host) }
         starting.insert(t.id)
@@ -158,7 +158,7 @@ extension Store {
                 // `reserved` again and says so once.
                 if ask.unshown >= 2, let hold {
                     reserves[name] = nil
-                    failure = ("\(SafeText.display(LabelSplit(hold.label).command)) did not take the reserve of \(Formatting.gib(ask.mib))", now.addingTimeInterval(10))
+                    showFailure("\(LabelSplit.named(hold.label)) did not take the reserve of \(Formatting.gib(ask.mib))")
                 }
             }
         }

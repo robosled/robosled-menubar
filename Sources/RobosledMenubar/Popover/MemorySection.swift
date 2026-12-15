@@ -71,7 +71,7 @@ struct MemorySection: View {
                     // Compressed memory is a part of outside's only while it is open.
                     ForEach(model.legend.filter { $0.kind != .compressed || disclosures.outside.isOpen }) { item in
                         let swatch = HStack(spacing: 4) {
-                            Swatch(kind: item.kind).frame(width: 8, height: 8)
+                            Swatch(item.kind)
                             Text(item.text)
                         }
                         .help(item.help ?? "")
@@ -201,12 +201,8 @@ struct MemoryBarView: View {
 
     var body: some View {
         Sketch { context, size in
-            var x: CGFloat = 0
             var outlined: [CGRect] = []
-            let parts = Palette.parted(segments.map { s in
-                defer { x += size.width * s.fraction }
-                return CGRect(x: x, y: 0, width: size.width * s.fraction, height: size.height)
-            })
+            let parts = Palette.bar(segments.map { size.width * $0.fraction }, size)
             for (s, rect) in zip(segments, parts) {
                 Palette.draw(&context, rect, s.kind)
                 if let hovered, s.hold == hovered, rect.width > 0 { outlined.append(rect) }
@@ -221,14 +217,5 @@ struct MemoryBarView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 3))
         .accessibilityHidden(true)
-    }
-}
-
-private struct Swatch: View {
-    let kind: MemoryModel.Kind
-
-    var body: some View {
-        Sketch { context, size in Palette.draw(&context, CGRect(origin: .zero, size: size), kind) }
-            .clipShape(RoundedRectangle(cornerRadius: 2))
     }
 }

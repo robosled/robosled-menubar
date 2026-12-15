@@ -67,7 +67,7 @@ final class FakeRobosled: Sendable {
         var feed = Feed(find: { _ in URL(filePath: "/bin/sh") }, runner: runner, stateDir: telemetry, clock: { self.now })
         if let table { (feed.processTable, feed.apps) = (table, apps) }
         let store = Store(feed: feed)
-        store.ask = { _, _, _ in Issue.record("nothing asks here"); return false }
+        store.ask = { _ in Issue.record("nothing asks here"); return false }
         return store
     }
 }

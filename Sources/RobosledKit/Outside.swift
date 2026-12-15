@@ -385,7 +385,7 @@ package struct OutsideList {
         else { return nil }
         let free = room > 0 ? "\(Formatting.gib(room)) is free" : "nothing is free"
         let short = t.needMiB - room
-        return ("Next in line, \(SafeText.display(LabelSplit(t.label).command)), needs \(Formatting.gib(t.needMiB)); \(free): \(Formatting.gib(short)) short.", short)
+        return ("Next in line, \(LabelSplit.named(t.label)), needs \(Formatting.gib(t.needMiB)); \(free): \(Formatting.gib(short)) short.", short)
     }
 }
 

@@ -6,16 +6,14 @@ import RobosledKit
 @MainActor
 enum Confirm {
     /// True when the person chose the alert's action.
-    static func ask(_ alert: AlertText.Alert) -> Bool { ask(alert.title, alert.message, alert.confirm) }
-
-    static func ask(_ title: String, _ message: String, _ confirm: String) -> Bool {
+    static func ask(_ alert: AlertText.Alert) -> Bool {
         #if DEBUG
         if let answer = Present.answer {
-            Present.log("alert \(title) | \(message) | answered \(answer ? confirm : "Cancel")")
+            Present.log("alert \(alert.title) | \(alert.message) | answered \(answer ? alert.confirm : "Cancel")")
             return answer
         }
         #endif
-        let a = make(title, message, confirm)
+        let a = make(alert)
         NSApp.activate()
         return a.runModal() == .alertSecondButtonReturn
     }
@@ -30,15 +28,13 @@ enum Confirm {
         a.runModal()
     }
 
-    static func make(_ alert: AlertText.Alert) -> NSAlert { make(alert.title, alert.message, alert.confirm) }
-
-    static func make(_ title: String, _ message: String, _ confirm: String) -> NSAlert {
+    static func make(_ alert: AlertText.Alert) -> NSAlert {
         let a = NSAlert()
         a.alertStyle = .warning
-        a.messageText = title
-        a.informativeText = message
+        a.messageText = alert.title
+        a.informativeText = alert.message
         a.addButton(withTitle: "Cancel") // the first button is the default; "Cancel" also takes Escape
-        a.addButton(withTitle: confirm).hasDestructiveAction = true
+        a.addButton(withTitle: alert.confirm).hasDestructiveAction = true
         return a
     }
 
