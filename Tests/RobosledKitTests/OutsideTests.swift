@@ -114,9 +114,7 @@ private let dockerProcesses = [
 @Suite struct OutsideShortfallTests {
     private func short(_ need: Int64, room: Int64) throws -> StatusDocument {
         try busy { raw in
-            var m = raw["mem"] as! [String: Any]
-            m["room_mib"] = room
-            raw["mem"] = m
+            raw.set("mem", "room_mib", to: room)
             raw["tickets"] = (raw["tickets"] as! [[String: Any]]).map { t in
                 var t = t
                 if t["label"] as? String == "lint@web-app" { t["need_mib"] = need }

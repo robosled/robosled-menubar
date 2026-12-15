@@ -99,7 +99,7 @@ private final class UpdateRig: Sendable {
             "https://api.github.com/repos/robosled/robosled/releases/latest",
             "https://api.github.com/repos/robosled/robosled-menubar/releases/latest",
         ])
-        #expect(updater.offers == [Offer(.robosled, latest: Version(1, 1, 0)), Offer(.menubar, latest: Version(0, 5, 0))])
+        #expect(updater.offers == [UpdateOffer(.robosled, latest: Version(1, 1, 0)), UpdateOffer(.menubar, latest: Version(0, 5, 0))])
         #expect(UpdateWords.offers(updater.offers) == "robosled 1.1.0, menu bar 0.5.0")
         #expect(updater.record.error == nil && updater.record.attempted == rig.clock.withLock { $0 })
     }

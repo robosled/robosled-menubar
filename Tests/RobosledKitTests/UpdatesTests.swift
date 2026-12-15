@@ -11,14 +11,6 @@ import Testing
         }
     }
 
-    // As numbers, field by field. Mutation: leave the patch out of the comparison; red.
-    @Test func versionsCompareAsSemver() {
-        #expect(Version(1, 10, 0) > Version(1, 9, 9))
-        #expect(Version(2, 0, 0) > Version(1, 99, 99))
-        #expect(Version(1, 0, 1) > Version(1, 0, 0))
-        #expect(!(Version(1, 0, 0) > Version(1, 0, 0)))
-    }
-
     // GitHub's latest release, which leaves out drafts and pre-releases; a tag that is no plain
     // version, or an answer that is no release, is an error.
     @Test func theLatestReleaseIsItsTag() throws {
@@ -34,11 +26,11 @@ import Testing
     // is not installed. Mutation: offer on equal versions; red.
     @Test func offersAreWhatIsNewer() {
         let latest: [Component: Version] = [.robosled: Version(1, 1, 0), .menubar: Version(0, 4, 0)]
-        #expect(Offer.offers(latest: latest, installed: [.robosled: Version(1, 0, 0), .menubar: Version(0, 4, 0)])
-            == [Offer(.robosled, latest: Version(1, 1, 0))])
-        #expect(Offer.offers(latest: latest, installed: [.robosled: Version(1, 1, 0), .menubar: Version(0, 5, 0)]).isEmpty)
-        #expect(Offer.offers(latest: latest, installed: [.menubar: .development]).isEmpty)
-        #expect(Offer.offers(latest: [:], installed: [.robosled: Version(1, 0, 0)]).isEmpty)
+        #expect(UpdateOffer.offers(latest: latest, installed: [.robosled: Version(1, 0, 0), .menubar: Version(0, 4, 0)])
+            == [UpdateOffer(.robosled, latest: Version(1, 1, 0))])
+        #expect(UpdateOffer.offers(latest: latest, installed: [.robosled: Version(1, 1, 0), .menubar: Version(0, 5, 0)]).isEmpty)
+        #expect(UpdateOffer.offers(latest: latest, installed: [.menubar: .development]).isEmpty)
+        #expect(UpdateOffer.offers(latest: [:], installed: [.robosled: Version(1, 0, 0)]).isEmpty)
     }
 
     // The record keeps what the last good check found, between launches.

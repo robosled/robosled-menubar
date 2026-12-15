@@ -25,11 +25,7 @@ package func interpret(_ r: RunResult, binary: RobosledBinary) -> StatusReading 
 
 /// As above, for a `robosled` whose version was read (`tooOld`) or, on another host, not.
 func interpret(_ r: RunResult, tooOld: Bool) -> StatusReading {
-    if r.timedOut { return .problem(.timedOut) }
-    guard let code = r.exitCode else { return .problem(.notFound) }
-    guard r.stdout.contains(where: { !$0.isWhitespace }) else {
-        return .problem(code == 3 ? .stateUnreadable : .failed(exitCode: code))
-    }
+    if let p = unprinted(r) { return .problem(p) }
     let old: [Notice] = tooOld ? [.tooOld] : []
     do {
         let doc = try StatusDocument.decode(r.stdout)
@@ -54,8 +50,17 @@ private func notices(_ doc: StatusDocument) -> [Notice] {
     return n
 }
 
-private extension UInt8 {
-    var isWhitespace: Bool { self == 0x20 || self == 0x0a || self == 0x0d || self == 0x09 }
+/// Why a run left nothing to decode: it timed out, nothing ran, or stdout is blank, read by the
+/// exit code (3: the state could not be read). Nil when stdout holds something to decode.
+func unprinted(_ r: RunResult) -> Problem? {
+    if r.timedOut { return .timedOut }
+    guard let code = r.exitCode else { return .notFound }
+    return r.stdout.isBlank ? (code == 3 ? .stateUnreadable : .failed(exitCode: code)) : nil
+}
+
+extension Data {
+    /// Nothing but spaces, tabs and line ends.
+    var isBlank: Bool { allSatisfy { [0x20, 0x0a, 0x0d, 0x09].contains($0) } }
 }
 
 /// One reading and the `robosled` it came from; no `robosled` when none was found.
@@ -120,18 +125,23 @@ package actor StatusSource {
     /// The `robosled` found now, none when it cannot be read; its version is read again only for
     /// another path, or a file there replaced or changed.
     private func locate() async -> RobosledBinary? {
-        guard let url = find(), let id = Self.identity(url) else { known = nil; return nil }
-        if let k = known, k.url == url, k.identity == id { return k }
+        guard let url = find(), let stamp = FileStamp(url) else { known = nil; return nil }
+        if let k = known, k.url == url, k.stamp == stamp { return k }
         known = await RobosledBinary.probe(url, runner: runner)
-        known?.identity = id
+        known?.stamp = stamp
         return known
     }
+}
 
-    /// The file's device, inode, modification time and size, symlinks followed: a file overwritten
-    /// in place keeps its device and inode.
-    static func identity(_ url: URL) -> [Int64]? {
+/// A file's device, inode, modification time and size, symlinks followed: a file overwritten in
+/// place keeps its `FileID`, not its stamp.
+package struct FileStamp: Equatable, Sendable {
+    let file: FileID
+    let seconds, nanoseconds, size: Int64
+
+    init?(_ url: URL) {
         var st = stat()
         guard stat(url.path, &st) == 0 else { return nil }
-        return [Int64(st.st_dev), Int64(bitPattern: st.st_ino), Int64(st.st_mtimespec.tv_sec), Int64(st.st_mtimespec.tv_nsec), st.st_size]
+        (file, seconds, nanoseconds, size) = (FileID(st), Int64(st.st_mtimespec.tv_sec), Int64(st.st_mtimespec.tv_nsec), st.st_size)
     }
 }

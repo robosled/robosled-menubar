@@ -25,13 +25,6 @@ struct LogFiles {
     func remove() { try? FileManager.default.removeItem(at: root) }
 }
 
-extension Fixture {
-    static var telemetryNames: [String] {
-        let all = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        return all.filter { $0.hasPrefix("telemetry-") }.sorted()
-    }
-}
-
 extension JSONLTail {
     /// Every line there is now, as text.
     mutating func drain(maxBytes: Int = 1 << 20) throws -> [String] {

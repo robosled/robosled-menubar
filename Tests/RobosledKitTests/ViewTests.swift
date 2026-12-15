@@ -6,12 +6,6 @@ private func document(_ name: String, _ change: ((inout [String: Any]) -> Void)?
     try StatusDocument.decode(Fixture.data(name, change))
 }
 
-private func mem(_ raw: inout [String: Any], _ key: String, _ value: Any) {
-    var m = raw["mem"] as! [String: Any]
-    m[key] = value
-    raw["mem"] = m
-}
-
 @Suite struct IconStateTests {
     @Test(arguments: [
         ("status-idle.json", IconState.idle), ("status-stopped.json", .idle),
@@ -56,11 +50,7 @@ private func mem(_ raw: inout [String: Any], _ key: String, _ value: Any) {
     // Mutation: leave out "yellow"; red.
     @Test func pressure() throws {
         for level in ["yellow", "red", "floor"] {
-            let doc = try document("status-queue.json") { raw in
-                var w = raw["watch"] as! [String: Any]
-                w["level"] = level
-                raw["watch"] = w
-            }
+            let doc = try document("status-queue.json") { $0.set("watch", "level", to: level) }
             #expect(IconState(.document(doc, [])) == .pressure, "\(level)")
         }
     }
@@ -118,7 +108,7 @@ private func mem(_ raw: inout [String: Any], _ key: String, _ value: Any) {
     // Mutation: cut from the left (the first hold's part first); [0, 664, 1144], red.
     // Mutation: leave the parts uncut; the bar runs past the machine, red.
     @Test func aShortfallCutsTheHatchesFromTheRight() throws {
-        let doc = try document("status-v2-busy.json") { mem(&$0, "headroom_mib", 10000); mem(&$0, "room_mib", -1310) }
+        let doc = try document("status-v2-busy.json") { $0.set("mem", "headroom_mib", to: 10000); $0.set("mem", "room_mib", to: -1310) }
         let bar = try #require(MemoryBar(doc))
         #expect(Self.sum(bar.byJob) == 49152)
         #expect(bar.byJob.filter { if case .holdReserved = $0.kind { true } else { false } }.map(\.mib) == [1126, 682, 0])
@@ -130,7 +120,7 @@ private func mem(_ raw: inout [String: Any], _ key: String, _ value: Any) {
     // drawn in robosled's colour, so the split bar still adds up.
     // Mutation: drop the remainder segment; the split bar falls short of the machine, red.
     @Test func whatNoHoldAccountsForStaysReserved() throws {
-        let doc = try document("status-v2-busy.json") { mem(&$0, "room_mib", 3690) }
+        let doc = try document("status-v2-busy.json") { $0.set("mem", "room_mib", to: 3690) }
         let bar = try #require(MemoryBar(doc))
         #expect(Self.sum(bar.byJob) == 49152)
         #expect(bar.byJob.first { $0.kind == .reserved }?.mib == 1000)
@@ -154,7 +144,7 @@ private func mem(_ raw: inout [String: Any], _ key: String, _ value: Any) {
     // Mutation: draw the reserved figure unclipped; 2000, red.
     @Test func theReservedPartIsCutToWhatIsFree() throws {
         let doc = try document("status-queue.json") {
-            mem(&$0, "headroom_mib", 500); mem(&$0, "reserve_mib", 1024); mem(&$0, "room_mib", -2524)
+            $0.set("mem", "headroom_mib", to: 500); $0.set("mem", "reserve_mib", to: 1024); $0.set("mem", "room_mib", to: -2524)
         }
         let bar = try #require(MemoryBar(doc))
         #expect(bar.segments.first { $0.kind == .reserved }?.mib == 0 && bar.shortfallMiB == 2524)
@@ -167,13 +157,13 @@ private func mem(_ raw: inout [String: Any], _ key: String, _ value: Any) {
 
     // Mutation: decode `mem.room_mib` unclamped; `headroom − reserve − Int64.min` traps, red (crash).
     @Test func aRoomOfInt64MinCannotTrap() throws {
-        let bar = try #require(MemoryBar(try document("status-queue.json") { mem(&$0, "room_mib", Int64.min) }))
+        let bar = try #require(MemoryBar(try document("status-queue.json") { $0.set("mem", "room_mib", to: Int64.min) }))
         #expect(bar.shortfallMiB == 1 << 40)
     }
 
     // Mutation: clip the shortfall to 0 (`room < 0 ? 0 : nil`); red.
     @Test func aNegativeRoomKeepsTheWidthAndSaysTheShortfall() throws {
-        let doc = try document("status-queue.json") { mem(&$0, "room_mib", -3000) }
+        let doc = try document("status-queue.json") { $0.set("mem", "room_mib", to: -3000) }
         let bar = try #require(MemoryBar(doc))
         let m = try #require(doc.mem)
         #expect(Self.sum(bar.segments) == m.machineMiB)
@@ -192,9 +182,9 @@ private func mem(_ raw: inout [String: Any], _ key: String, _ value: Any) {
         #expect(try #require(MemoryBar(doc, dockerMiB: 5632)).legend().map(\.text) == [
             "outside 17.7 GiB", "Docker 5.5 GiB", "robosled used 9.2 GiB", "robosled reserved 3.0 GiB", "free for robosled 4.6 GiB",
         ])
-        let short = try #require(MemoryBar(try document("status-v2-busy.json") { mem(&$0, "headroom_mib", 8192); mem(&$0, "room_mib", -1000) }))
+        let short = try #require(MemoryBar(try document("status-v2-busy.json") { $0.set("mem", "headroom_mib", to: 8192); $0.set("mem", "room_mib", to: -1000) }))
         #expect(short.legend().map(\.kind) == [.outside, .robosled, .room])
-        let reserving = try #require(MemoryBar(try document("status-idle.json") { mem(&$0, "room_mib", 1000) }))
+        let reserving = try #require(MemoryBar(try document("status-idle.json") { $0.set("mem", "room_mib", to: 1000) }))
         #expect(reserving.legend().map(\.kind) == [.outside, .reserved, .room])
         let idle = try #require(MemoryBar(try document("status-idle.json")))
         #expect(!idle.legend().contains { $0.kind == .robosled || $0.kind == .docker })
@@ -238,14 +228,14 @@ private func mem(_ raw: inout [String: Any], _ key: String, _ value: Any) {
     // Mutation: the old "free for new commands"; red.
     @Test func theFreeMemoryAndWhatItIsTakenFrom() throws {
         let doc = try document("status-queue.json") { raw in
-            mem(&raw, "free_mib", 0)
-            mem(&raw, "headroom_mib", 15_616)
-            mem(&raw, "machine_mib", 49_152)
+            raw.set("mem", "free_mib", to: 0)
+            raw.set("mem", "headroom_mib", to: 15_616)
+            raw.set("mem", "machine_mib", to: 49_152)
         }
         #expect(Words.free(try #require(doc.mem)) == "0 MiB free for robosled of 15.3 GiB available")
-        let below = try document("status-queue.json") { mem(&$0, "free_mib", 0); mem(&$0, "headroom_mib", -300) }
+        let below = try document("status-queue.json") { $0.set("mem", "free_mib", to: 0); $0.set("mem", "headroom_mib", to: -300) }
         #expect(Words.free(try #require(below.mem)) == "0 MiB free for robosled of 0 MiB available")
-        let older = try document("status-queue.json") { mem(&$0, "headroom_mib", NSNull()) }
+        let older = try document("status-queue.json") { $0.set("mem", "headroom_mib", to: NSNull()) }
         #expect(Words.free(try #require(older.mem)) == "\(Formatting.size(older.mem!.freeMiB)) free for robosled")
     }
 
@@ -356,8 +346,8 @@ private func mem(_ raw: inout [String: Any], _ key: String, _ value: Any) {
         #expect(Words.problem(.stateUnreadable).state == "robosled cannot read its state")
         #expect(Words.problem(.stateUnreadable).fix.contains("robosled doctor"))
         #expect(Words.problem(.failed(exitCode: 70)).state == "robosled status failed with exit status 70")
-        #expect(Words.problem(.notFound).fix.contains("0.8.0"))
-        #expect(Words.problem(.notFound).fix.contains("brew install robosled/tap/robosled"))
+        #expect(Words.problem(.notFound).fix == "Install robosled 0.8.0 or later with brew install robosled/tap/robosled, "
+            + "or put it in ~/.local/bin, /opt/homebrew/bin or /usr/local/bin.")
     }
 
     // Mutation: drop the negative case; -24 reads "failed with exit status -24", red.

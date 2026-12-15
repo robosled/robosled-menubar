@@ -1,7 +1,7 @@
 import Foundation
 
 /// The `docker` object of `robosled status --json --docker`, as
-/// https://github.com/robosled/robosled/blob/main/docs/status-json.md lists it, with the
+/// https://github.com/robosled/robosled/blob/v1.0.0/docs/status-json.md lists it, with the
 /// document's `config_warnings`. Every key of the object is always present; the sizes are clamped.
 package struct DockerStatus: Sendable, Equatable {
     package struct VM: Decodable, Sendable, Equatable {
@@ -94,12 +94,8 @@ private struct DockerDocument: Decodable {
 
 /// A stdout that decodes is a reading whatever the exit code, as `interpret` takes a document.
 package func interpretDocker(_ r: RunResult) -> DockerReading {
-    if r.timedOut { return .problem(.timedOut) }
-    guard let code = r.exitCode else { return .problem(.notFound) }
-    guard r.stdout.contains(where: { $0 != 0x20 && $0 != 0x0a && $0 != 0x0d && $0 != 0x09 }) else {
-        if code == 64 { return .unsupported }
-        return .problem(code == 3 ? .stateUnreadable : .failed(exitCode: code))
-    }
+    if !r.timedOut, r.exitCode == 64, r.stdout.isBlank { return .unsupported }
+    if let p = unprinted(r) { return .problem(p) }
     do {
         let doc = try JSONDecoder().decode(DockerDocument.self, from: r.stdout)
         guard let d = doc.docker else { return .unsupported }
@@ -127,19 +123,19 @@ package actor DockerSource {
     private let runner: Runner
     private var last: Date?
     /// The file of a `robosled` that refused `--docker`: not asked again while it is the same file.
-    private var refused: (url: URL, identity: [Int64])?
+    private var refused: (url: URL, stamp: FileStamp)?
 
     package init(runner: Runner = .process) { self.runner = runner }
 
     /// The reading, or nil when not asked for now: one taken less than 30 s ago, or one in flight.
     /// The caller asks only while a surface is visible (`Store.ingest`). The time is noted before the run, so a slow run is not asked twice.
     package func read(_ binary: RobosledBinary, at now: Date) async -> DockerReading? {
-        let identity = StatusSource.identity(binary.url)
-        if let r = refused, r.url == binary.url, r.identity == identity { return nil }
+        let stamp = FileStamp(binary.url)
+        if let r = refused, r.url == binary.url, r.stamp == stamp { return nil }
         guard last.map({ now.timeIntervalSince($0) >= Self.every }) ?? true else { return nil }
         last = now
         let reading = interpretDocker(await runner.run(binary.url, ["status", "--json", "--docker"], environment: nil, timeout: .seconds(10)))
-        refused = reading == .unsupported ? identity.map { (binary.url, $0) } : nil
+        refused = reading == .unsupported ? stamp.map { (binary.url, $0) } : nil
         return reading
     }
 }

@@ -199,16 +199,7 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
 }
 
 @Suite struct DockerSourceTests {
-    private final class Calls: Sendable {
-        let list = Mutex<[(URL, [String])]>([])
-        var runner: Runner {
-            Runner { exe, args, _, _ in
-                self.list.withLock { $0.append((exe, args)) }
-                return RunResult(exitCode: 0, stdout: try! Fixture.data("docker-ok.json"))
-            }
-        }
-        var count: Int { list.withLock { $0.count } }
-    }
+    private func recorder() -> Recorder { Recorder(RunResult(exitCode: 0, stdout: try! Fixture.data("docker-ok.json"))) }
 
     private func at(_ s: Double) -> Date { Date(timeIntervalSince1970: 1_000_000 + s) }
 
@@ -224,7 +215,7 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
 
     // Mutation: drop the 30 s check; the read at 10 s runs too, red.
     @Test func atMostOneReadPer30Seconds() async {
-        let calls = Calls(), source = DockerSource(runner: calls.runner)
+        let calls = recorder(), source = DockerSource(runner: calls.runner)
         #expect(await source.read(release, at: at(0)) != nil)
         #expect(await source.read(release, at: at(10)) == nil)
         #expect(await source.read(release, at: at(29.9)) == nil)
@@ -234,15 +225,15 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
 
     // Mutation: leave out `--docker`; red. The app runs robosled alone: it needs no `docker` on its PATH.
     @Test func itRunsRobosledWithTheFlagAndNothingElse() async {
-        let calls = Calls(), source = DockerSource(runner: calls.runner)
+        let calls = recorder(), source = DockerSource(runner: calls.runner)
         _ = await source.read(release, at: at(0))
-        let (exe, args) = calls.list.withLock { $0[0] }
+        let (exe, args, _) = calls.calls.withLock { $0[0] }
         #expect(exe == release.url && args == ["status", "--json", "--docker"])
     }
 
     // Mutation: note the start after the run instead of before; two overlapping asks both run, red.
     @Test func aSlowReadIsNotRunTwice() async {
-        let calls = Calls()
+        let calls = recorder()
         let inner = calls.runner
         let slow = Runner { exe, args, env, t in
             try? await Task.sleep(for: .milliseconds(200))

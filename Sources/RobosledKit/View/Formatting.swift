@@ -2,6 +2,11 @@ import Foundation
 
 /// Numbers as the app writes them.
 package enum Formatting {
+    /// "A", "A and B", "A, B and C"; with `or`, "A, B or C".
+    static func list(_ names: [String], or: Bool = false) -> String {
+        names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + (or ? " or " : " and ") + names.last!
+    }
+
     /// As robosled prints a size: MiB below 1 GiB, else GiB to one decimal, a whole number bare.
     package static func size(_ mib: Int64) -> String {
         guard mib >= 1024 else { return "\(mib) MiB" }

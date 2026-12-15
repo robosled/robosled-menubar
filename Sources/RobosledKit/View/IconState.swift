@@ -11,7 +11,7 @@ package enum IconState: Sendable, Equatable {
             return
         }
         let waiting = doc.tickets.count(where: \.live)
-        if ["yellow", "red", "floor"].contains(doc.watch.level) {
+        if doc.watch.isShort {
             self = .pressure
         } else if waiting > 0 {
             self = .waiting(running: doc.holds.count, waiting: waiting)

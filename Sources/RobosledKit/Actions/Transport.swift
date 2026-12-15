@@ -45,8 +45,7 @@ package func readStatus(via t: Transport, runner: Runner) async -> HostStatus {
     guard let r = await run(["status", "--json"], via: t, runner: runner, local: .seconds(5), remote: .seconds(15)) else {
         return .failed(.refused("the app refused an argument"))
     }
-    let printed = r.stdout.contains { ![0x20, 0x0a, 0x0d, 0x09].contains($0) }
-    guard !r.timedOut, let code = r.exitCode, printed || code == 0 || code == 3 else { return .failed(classify(r, overSSH: t.isSSH)) }
+    guard !r.timedOut, let code = r.exitCode, !r.stdout.isBlank || code == 0 || code == 3 else { return .failed(classify(r, overSSH: t.isSSH)) }
     return .reading(interpret(r, tooOld: false))
 }
 

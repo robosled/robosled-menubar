@@ -60,7 +60,7 @@ extension OutsideList {
     /// robosled's container jobs among `holds`, and `containers` running. `vmMiB`: the VM's
     /// footprint while the bar draws it apart from Docker's row.
     package static func quitAlert(_ row: Row, holds: [StatusDocument.Hold], containers: Int, vmMiB: Int64?) -> AlertText.Alert {
-        let others = row.also.isEmpty ? "" : " together with \(joined(row.also)), which run\(row.also.count == 1 ? "s" : "") in its group"
+        let others = row.also.isEmpty ? "" : " together with \(Formatting.list(row.also)), which run\(row.also.count == 1 ? "s" : "") in its group"
         var says = [
             row.isDocker && vmMiB != nil ? "With its VM it uses about \(Formatting.gib(row.mib + (vmMiB ?? 0)))." : "It uses about \(Formatting.gib(row.mib))\(others).",
             "\(row.name) may ask you to save open work first.",

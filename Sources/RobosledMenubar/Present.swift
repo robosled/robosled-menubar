@@ -416,7 +416,7 @@ enum Present {
         case "alert-start":
             // The busy fixture's head, while its quiet job runs.
             if let busy = try? StatusDocument.decode(Data(contentsOf: fixtures.appending(path: "status-v2-busy.json"))), let head = busy.tickets.first {
-                Confirm.make(StartNowAlert.alert(head, mem: busy.mem, holds: busy.holds))
+                Confirm.make(AlertText.startNow(head, mem: busy.mem, holds: busy.holds))
             } else { fail("cannot read status-v2-busy.json in \(fixtures.path)") }
         case "alert-stop":
             Confirm.make(AlertText.stop(hold, pid: pid_t(hold.pid), facts: ProcessFacts(

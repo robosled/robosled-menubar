@@ -10,9 +10,7 @@ private struct Binary {
     let link: URL
 
     init() throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "actions-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let file = dir.appending(path: "robosled")
+        let dir = try temporaryDirectory(), file = dir.appending(path: "robosled")
         try Data("#!/bin/sh\n".utf8).write(to: file)
         link = dir.appending(path: "link")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
@@ -33,22 +31,7 @@ private func status(_ change: @escaping (inout [[String: Any]]) -> Void = { _ in
     }
 }
 
-/// Answers each run from `answer`, and keeps every argument list it was given.
-private final class FakeRunner: Sendable {
-    let calls = Mutex<[[String]]>([])
-    let answer: @Sendable ([String]) -> RunResult
-
-    init(_ answer: @escaping @Sendable ([String]) -> RunResult) { self.answer = answer }
-
-    var runner: Runner {
-        Runner { _, args, _, _ in
-            self.calls.withLock { $0.append(args) }
-            return self.answer(args)
-        }
-    }
-}
-
-private func statusRunner(_ data: Data) -> Runner { FakeRunner { _ in RunResult(exitCode: 0, stdout: data) }.runner }
+private func statusRunner(_ data: Data) -> Runner { Recorder { _ in RunResult(exitCode: 0, stdout: data) }.runner }
 
 /// Gives each answer in turn and then the last one again; counts the questions.
 private final class FakeInspector: ProcessInspector {
@@ -137,7 +120,7 @@ private func facts(_ exe: URL, startS: Int64 = admittedS, arguments: [String] = 
     // Mutation: return `.ready` when `status` gives no document; red.
     @Test func noStatusIsRefused() async throws {
         let b = try Binary()
-        let runner = FakeRunner { _ in RunResult(exitCode: 70) }.runner
+        let runner = Recorder { _ in RunResult(exitCode: 70) }.runner
         let check = await prepareStop(holdName: longName, using: b.binary, runner: runner, inspector: FakeInspector(facts(b.link)))
         #expect(check == .refused("status could not be read"))
     }
@@ -198,10 +181,10 @@ private final class Click: Sendable {
 
     init(_ answer: Bool) { self.answer = answer }
 
-    func stop(_ b: Binary, _ runner: FakeRunner, _ inspector: FakeInspector) async -> StopEnd {
+    func stop(_ b: Binary, _ runner: Recorder, _ inspector: FakeInspector) async -> StopEnd {
         await RobosledKit.stop(
             holdName: longName, using: b.binary, runner: runner.runner, inspector: inspector,
-            ask: { pid, facts in self.asked.withLock { $0.append((pid, facts, runner.calls.withLock { $0.count })) }; return self.answer },
+            ask: { pid, facts in self.asked.withLock { $0.append((pid, facts, runner.count)) }; return self.answer },
             signal: { pid, sig in self.sent.withLock { $0.append((pid, sig)) }; return 0 })
     }
 
@@ -215,20 +198,20 @@ private final class Click: Sendable {
     // one `status` run in all, red.
     @Test func everythingCheckedSendsOneSIGTERMToThePidShown() async throws {
         let b = try Binary()
-        let (runner, click) = (FakeRunner { _ in RunResult(exitCode: 0, stdout: try! status()) }, Click(true))
+        let (runner, click) = (Recorder { _ in RunResult(exitCode: 0, stdout: try! status()) }, Click(true))
         let end = await click.stop(b, runner, FakeInspector(facts(b.link)))
         #expect(end == .signalled(.sent, .ready(pid: longPID, facts: facts(b.link))))
         #expect(click.asked.withLock { $0.map { "\($0.0) \($0.1 == facts(b.link)) \($0.2)" } } == ["\(longPID) true 1"])
-        #expect(runner.calls.withLock { $0.count } == 2)
+        #expect(runner.count == 2)
         #expect(click.sent.withLock { $0.map { "\($0.0) \($0.1)" } } == ["\(longPID) \(SIGTERM)"])
     }
 
     // Mutation: send whatever the answer (drop `guard await ask`); red.
     @Test func aDeclinedConfirmationSendsNothing() async throws {
         let b = try Binary()
-        let (runner, click) = (FakeRunner { _ in RunResult(exitCode: 0, stdout: try! status()) }, Click(false))
+        let (runner, click) = (Recorder { _ in RunResult(exitCode: 0, stdout: try! status()) }, Click(false))
         #expect(await click.stop(b, runner, FakeInspector(facts(b.link))) == .declined(.ready(pid: longPID, facts: facts(b.link))))
-        #expect(click.nothingSent && runner.calls.withLock { $0.count } == 1)
+        #expect(click.nothingSent && runner.count == 1)
     }
 
     // The R5 mutation: `recheck → checked` (use the second check as it is, not compared with what
@@ -237,7 +220,7 @@ private final class Click: Sendable {
         let b = try Binary()
         let other = facts(b.link, arguments: ["robosled", "run", "--", "rm", "-rf", "/tmp/x"])
         let click = Click(true)
-        let end = await click.stop(b, FakeRunner { _ in RunResult(exitCode: 0, stdout: try! status()) }, FakeInspector(facts(b.link), other))
+        let end = await click.stop(b, Recorder { _ in RunResult(exitCode: 0, stdout: try! status()) }, FakeInspector(facts(b.link), other))
         #expect(end == .notSent(.differs(pid: longPID, facts: other)))
         #expect(click.nothingSent)
     }
@@ -249,7 +232,7 @@ private final class Click: Sendable {
         let b = try Binary()
         let moved = try status { h in for i in h.indices where h[i]["name"] as? String == longName { h[i]["pid"] = Int64(longPID) + 1 } }
         let runs = Mutex(0)
-        let runner = FakeRunner { _ in RunResult(exitCode: 0, stdout: runs.withLock { $0 += 1; return $0 } == 1 ? try! status() : moved) }
+        let runner = Recorder { _ in RunResult(exitCode: 0, stdout: runs.withLock { $0 += 1; return $0 } == 1 ? try! status() : moved) }
         let click = Click(true)
         let end = await click.stop(b, runner, FakeInspector(facts(b.link)))
         #expect(end == .notSent(.differs(pid: longPID + 1, facts: facts(b.link))))
@@ -262,7 +245,7 @@ private final class Click: Sendable {
     @Test func aRefusalAtTheSecondCheckCarriesItsOwnStartTime() async throws {
         let b = try Binary()
         let click = Click(true)
-        let end = await click.stop(b, FakeRunner { _ in RunResult(exitCode: 0, stdout: try! status()) },
+        let end = await click.stop(b, Recorder { _ in RunResult(exitCode: 0, stdout: try! status()) },
                                    FakeInspector(facts(b.link), facts(b.link, startS: admittedS + 60)))
         #expect(end == .notSent(.refused("the process started after its hold", pid: longPID, started: admittedS + 60)))
         guard case .notSent(let c) = end else { return }
@@ -274,7 +257,7 @@ private final class Click: Sendable {
     @Test func aRefusalAtTheFirstCheckAsksNothing() async throws {
         let b = try Binary()
         let click = Click(true)
-        let end = await click.stop(b, FakeRunner { _ in RunResult(exitCode: 0, stdout: try! status()) }, FakeInspector(facts(URL(filePath: "/bin/ls"))))
+        let end = await click.stop(b, Recorder { _ in RunResult(exitCode: 0, stdout: try! status()) }, FakeInspector(facts(URL(filePath: "/bin/ls"))))
         #expect(end == .notAsked(.refused("the process runs another executable", pid: longPID, started: admittedS)))
         #expect(click.asked.withLock { $0.isEmpty } && click.nothingSent)
     }
@@ -285,7 +268,7 @@ private final class Click: Sendable {
     @Test func factsThatChangeAfterTheSecondCheckSendNothing() async throws {
         let b = try Binary()
         let click = Click(true)
-        let end = await click.stop(b, FakeRunner { _ in RunResult(exitCode: 0, stdout: try! status()) },
+        let end = await click.stop(b, Recorder { _ in RunResult(exitCode: 0, stdout: try! status()) },
                                    FakeInspector(facts(b.link), facts(b.link), facts(URL(filePath: "/bin/ls"), startS: admittedS + 30)))
         #expect(end == .signalled(.changed(started: admittedS + 30), .ready(pid: longPID, facts: facts(b.link))))
         #expect(click.nothingSent)
@@ -355,9 +338,9 @@ private final class Click: Sendable {
     // v1's `--`; the arguments differ, red.
     @Test func exit0IsRequested() async throws {
         let b = try Binary()
-        let fake = FakeRunner { _ in RunResult(exitCode: 0) }
+        let fake = Recorder { _ in RunResult(exitCode: 0) }
         #expect(await cancel(cid, using: b.binary, runner: fake.runner) == .requested)
-        #expect(fake.calls.withLock { $0 } == [["cancel", id]])
+        #expect(fake.args == [["cancel", id]])
     }
 
     // Mutation: return `.failed(.failed(exitCode: 75))` for 75; no new reading, red.
@@ -366,10 +349,10 @@ private final class Click: Sendable {
         let after = try Fixture.data("status-queue.json") { doc in
             doc["tickets"] = (doc["tickets"] as! [[String: Any]]).filter { $0["id"] as? String != id }
         }
-        let fake = FakeRunner { $0.first == "cancel" ? RunResult(exitCode: 75) : RunResult(exitCode: 0, stdout: after) }
+        let fake = Recorder { $0.first == "cancel" ? RunResult(exitCode: 75) : RunResult(exitCode: 0, stdout: after) }
         let outcome = await cancel(cid, using: b.binary, runner: fake.runner)
         #expect(outcome == .refused(interpret(RunResult(exitCode: 0, stdout: after), binary: b.binary)))
-        #expect(fake.calls.withLock { $0.map { $0[0] } } == ["cancel", "status"])
+        #expect(fake.args.map { $0[0] } == ["cancel", "status"])
         guard case .refused(let now) = outcome else { return }
         #expect(AlertText.cancelRefused(ticketID: id, now: now) == "The request is no longer waiting, so there was nothing to withdraw.")
     }
@@ -378,9 +361,9 @@ private final class Click: Sendable {
     // 143, and the alert says nothing was withdrawn, red.
     @Test func aTimeoutIsItsOwnFailure() async throws {
         let b = try Binary()
-        let fake = FakeRunner { _ in RunResult(exitCode: 143, timedOut: true) }
+        let fake = Recorder { _ in RunResult(exitCode: 143, timedOut: true) }
         #expect(await cancel(cid, using: b.binary, runner: fake.runner) == .failed(.timedOut))
-        #expect(fake.calls.withLock { $0.count } == 1)
+        #expect(fake.count == 1)
     }
 
     // Mutation: drop `$0.state != "dead"`; the ticket robosled keeps as dead reads as still waiting, red.
@@ -396,9 +379,9 @@ private final class Click: Sendable {
     // Mutation: treat every non-zero exit as refused; 70 reads status again, red.
     @Test func exit70Failed() async throws {
         let b = try Binary()
-        let fake = FakeRunner { _ in RunResult(exitCode: 70) }
+        let fake = Recorder { _ in RunResult(exitCode: 70) }
         #expect(await cancel(cid, using: b.binary, runner: fake.runner) == .failed(.failed(exitCode: 70)))
-        #expect(fake.calls.withLock { $0.count } == 1)
+        #expect(fake.count == 1)
     }
 }
 

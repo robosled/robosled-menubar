@@ -75,17 +75,21 @@ package enum Words {
         ("quiet", "Waits for a quiet window to end", .mint), ("idle_growing", "Memory outside robosled is growing; starts within 5 min", .green),
     ]
 
+    /// The key of a code's row of `reasons`: every restart reason is the one row `restart_`.
+    package static func reasonKey(_ code: String) -> String { code.hasPrefix("restart_") ? "restart_" : code }
+
     /// A reason's name, for the timeline's legend; nil for a code this app does not know.
-    package static func reasonName(_ code: String) -> String? {
-        reasons.first(where: { $0.key == (code.hasPrefix("restart_") ? "restart_" : code) })?.name
-    }
+    package static func reasonName(_ code: String) -> String? { reasons.first { $0.key == reasonKey(code) }?.name }
+
+    /// A reason's tone; nil for a code this app does not know.
+    package static func reasonTone(_ code: String) -> ReasonTone? { reasons.first { $0.key == reasonKey(code) }?.tone }
 
     /// The one state shown when there is no document, and what to do about it; `command` is the
     /// robosled command that gave the problem.
     package static func problem(_ problem: Problem, command: String = "status") -> (state: String, fix: String) {
         switch problem {
         case .notFound:
-            ("robosled was not found", "Install robosled \(Version.minimum) or later with brew install robosled/tap/robosled, or put it in ~/.local/bin, /opt/homebrew/bin or /usr/local/bin.")
+            ("robosled was not found", "Install robosled \(Version.minimum) or later with \(Brew.manual(.robosled, robosledAt: nil)), or put it in \(Formatting.list(Locate.standardDirectories.map { ($0.path as NSString).abbreviatingWithTildeInPath }, or: true)).")
         case .stateUnreadable:
             ("robosled cannot read its state", "Run robosled doctor in a terminal to see why.")
         case .failed(let code) where code < 0: // -errno: it could not be started or waited for
