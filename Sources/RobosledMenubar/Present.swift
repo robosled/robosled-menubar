@@ -337,7 +337,6 @@ enum Present {
             let marks = stopped ? #","stopped_by":"watchdog_red","signal":"KILL""# : timedOut ? #","fail_open":"timeout""# : ""
             events.append(line(r.end, "ended", #","hold":"h-\#(id)-\#(r.attempt)","record":\#(record)}\#(marks)"#))
         }
-        events.append(#"{"v":1,"e":"memory","time_ns":\#(ns(end - 10)),"top":[{"name":"proc-1","footprint_mib":4885},{"name":"proc-2","footprint_mib":1508},{"name":"proc-3","footprint_mib":1323}],"vm":{"name":"proc-vm","footprint_mib":2210}}"#)
         var samples: [String] = []
         for t in stride(from: start, through: end, by: 2) where !(end - 4800..<end - 4440).contains(t) {
             if t == end - 3000 {

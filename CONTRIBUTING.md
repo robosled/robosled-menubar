@@ -58,9 +58,9 @@ ROBOSLED_STATE_DIR="$(mktemp -d)" scripts/make-fixtures.sh "$(command -v robosle
 ```
 
 It runs `sleep` commands under the labels `demo:short`, `demo:long` and `demo:wait`, writes one
-`status-<name>.json` per state, copies the telemetry and run log beside it, and refuses to finish
-if a fixture holds another label, your user name or your home directory. Read the diff before
-committing it.
+`status-<name>.json` per state, copies the telemetry and run log beside it without the `memory`
+lines, which name this Mac's processes, and refuses to finish if a fixture holds another label,
+your user name or your home directory. Read the diff before committing it.
 
 `status-0.7.0.json` is not from the script: it is a 0.8.0 fixture with the keys 0.8.0 added
 removed by hand, so the tests cover an older robosled. `docker-ok.json` is also by hand: the
