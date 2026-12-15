@@ -791,8 +791,9 @@ private struct FixtureInspector: ProcessInspector {
 /// Every state of the menu bar icon, at its size and enlarged.
 private struct IconBoard: View {
     private let states: [(String, IconState)] = [
-        ("idle", .idle), ("3 running", .running(3)), ("12 running, 2 waiting", .waiting(running: 12, waiting: 2)),
-        ("99 running", .running(99)), ("nothing running, 2 waiting", .waiting(running: 0, waiting: 2)),
+        ("idle", .idle), ("3 running", .running(3)), ("3 running, 1 waiting", .waiting(running: 3, waiting: 1)),
+        ("12 running, 2 waiting", .waiting(running: 12, waiting: 2)), ("99 running", .running(99)),
+        ("12 running, 4 waiting", .waiting(running: 12, waiting: 4)), ("nothing running, 3 waiting", .waiting(running: 0, waiting: 3)),
         ("pressure", .pressure), ("unavailable", .unavailable),
     ]
 
