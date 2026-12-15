@@ -41,6 +41,12 @@ All notable changes to this project are recorded here. The format follows
 - The "Show the number of waiting jobs in the menu bar" setting and the number beside the icon:
   the parcels show the queue.
 
+### Fixed
+
+- Settings no longer opens as tall as all its sections, past the bottom of a small screen. It
+  opens at 480 × 600 points, which fits a 13-inch MacBook Air and a 1280 × 800 screen, resizes
+  freely, and its sections scroll inside it.
+
 ## v0.3.1 (2026-12-09)
 
 ### Changed

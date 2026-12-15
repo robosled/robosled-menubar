@@ -172,7 +172,8 @@ kill -TERM "$hold"
 finish "$hold" 143
 "$robosled" report --days 1 --json >"$stage/report.json" || die "report --json failed"
 
-# The state directory's path becomes a placeholder; then nothing may name another label, a
+# The state directory's path becomes a placeholder and `memory` lines, which name this Mac's
+# processes and which the app does not read, are dropped; then nothing may name another label, a
 # temporary directory, the user or home.
 python3 -I - "$stage" "$(id -un)" "$HOME" "$state" "$(cd "$state" && pwd -P)" <<'PY'
 import json, os, sys
@@ -200,6 +201,8 @@ files = sorted(os.path.join(d, f) for d, _, fs in os.walk(stage) for f in fs)
 for path in files:
     with open(path, encoding="utf-8") as f:
         lines = [placed(line) for line in f]
+    if path.endswith(".jsonl"):
+        lines = [line for line in lines if not line.strip() or json.loads(line).get("e") != "memory"]
     with open(path, "w", encoding="utf-8") as f:
         f.writelines(lines)
 

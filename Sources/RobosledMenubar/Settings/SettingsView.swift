@@ -22,8 +22,9 @@ struct SettingsView: View {
             Section { LoginItemRow(item: loginItem) }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
-        .fixedSize(horizontal: false, vertical: true)
+        // The window opens at the ideal size, which fits the smallest Mac screens (1280 × 800 and
+        // up), resizes between the minimum and maximum, and the form scrolls inside it.
+        .frame(minWidth: 420, idealWidth: 480, maxWidth: 720, minHeight: 320, idealHeight: 600, maxHeight: .infinity)
         .onAppear(perform: loginItem.refresh)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             loginItem.refresh()
