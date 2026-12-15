@@ -7,9 +7,9 @@ repository ([LICENSE](LICENSE)).
 ## Ground rules
 
 - **robosled's documents are the contract.** The app reads only what robosled documents:
-  [`status --json`](https://github.com/robosled/robosled/blob/v0.8.0/docs/status-json.md),
-  [the telemetry files](https://github.com/robosled/robosled/blob/v0.8.0/docs/telemetry.md) and
-  [the run log](https://github.com/robosled/robosled/blob/v0.8.0/PROTOCOL.md#20-run-log). It
+  [`status --json`](https://github.com/robosled/robosled/blob/v1.0.0/docs/status-json.md),
+  [the telemetry files](https://github.com/robosled/robosled/blob/v1.0.0/docs/telemetry.md) and
+  [the run log](https://github.com/robosled/robosled/blob/v1.0.0/PROTOCOL.md#20-run-log). It
   applies none of robosled's rules and writes nothing under the state directory.
 - **No third-party dependencies.**
 - **Every test that can be broken names the mutation that turns it red**, in a one-line comment.
@@ -28,7 +28,6 @@ To get the app as a bundle, signed ad hoc for your own Mac:
 
 ```sh
 scripts/bundle.sh --ad-hoc
-codesign --verify --strict --deep build/Robosled.app
 ```
 
 `scripts/bundle.sh` builds the release executable for Apple silicon and assembles
@@ -45,9 +44,8 @@ swift test
 swift test --filter StatusTests
 ```
 
-CI runs `swift build -c release`, `swift test`, then `scripts/bundle.sh --ad-hoc` and
-`codesign --verify --strict --deep build/Robosled.app`, on every pull request and on every push to
-`main`.
+CI runs `swift build -c release`, `swift test`, then `scripts/bundle.sh --ad-hoc`, which ends by
+verifying the signature, on every pull request and on every push to `main`.
 
 ## Fixtures
 
@@ -90,49 +88,65 @@ The fixtures are found from the executable up to `Package.swift`, or named with
 swift run robosled-menubar --present all --appearance dark
 ```
 
-The variants: the fixtures `idle`, `queue`, `cancelled`, `dead`, `stopped`, `no-typical` and
-`0.7.0` (an older robosled); the queue with the watchdog `normal`, `yellow`, `red` and `floor`; the
-queue as a document with a notice, `degraded`, `format` (not understood) and `config-error`; a
-document of another schema, `schema-2`; no document at all, `not-found`, `state-unreadable` (exit 3,
-nothing printed), `exit-64`, `exit-70`, `malformed` and `timeout`; the queue with the local record
-looking off, `record-off`; holds reserving more than the machine has, `shortfall`; labels and a
-degraded reason with control, bidirectional, zero-width and tag characters and a container hold,
-`untrusted`; six running and seven waiting jobs, `many`; forty waiting and six running jobs with
-every block open, capped at a 13-inch MacBook Air's visible height, 919 points, `crowded`; holds whose process the app
-cannot read, `unchecked`; the Docker block over `docker-ok.json` beside a container job, closed,
-`docker`, and open, `docker-open`, the bar's Docker part in its containers' zones, muted, then
-sharp; open, with twelve containers, `docker-many`, with another
-engine, `docker-other-engine`, and with no Docker Desktop VM on the Apple hypervisor,
-`docker-not-running`; closed, with Docker not answering in time, `docker-no-answer` (the others answer
-`--docker` as a robosled that does not know it); two hours of made-up record before the queue's moment, with waits and
-their reasons, a watchdog stop and its restart, a run past its timeout, a silence and a failed
-reading, `night`, written under the temporary directory, and the same with the record looking off,
-`record-off-night`; and `icons`, every state of the menu bar icon. Over `status-v2-busy.json`:
-`busy`, the running rows' badges, timers and a reserve set by hand; `reserve-states`, the reserve
-field open with a value moved into range, a reserve sent, one not taken yet, and a robosled too old
-to set one; `queue-v2`, each ticket's own reason and a row dragged over the queue with the "Start
-now" zone; `quiet`, two quiet jobs running and a quiet waiting job; `watch-observe`, the watchdog
-only watching at red; `watch-nobody`, every job marked do-not-stop at red; `bar-byjob`, the memory
-bar split by job beside Docker's VM; `bar-shortfall`, the jobs reserving more than is free; the
-outside block over a made-up process table, against the next job's shortfall, one app quitting
-and one offered Force Quit, the bar's outside part in five zones, closed and muted, `outside`, and
-open and sharp, `outside-open`; closed, with the shortfall while the five apps' memory in RAM
-comes to more than the outside part, their zones scaled to fit, `outside-short`; open on a Mac
-that compresses and swaps heavily, outside 39.4 GiB, two browsers mostly compressed or in swap,
-the compressor holding 48.6 GiB in 21.5 GiB of RAM and 20.1 GiB in swap, `compressed`.
-Every popover name scans the made-up process
-table once, as the open popover does. `chips` shows every
-waiting reason's chip. `alert-stop`,
-`alert-cancel` and `alert-refused` show the stop confirmation (with a command line holding hidden
-characters), the cancel confirmation and the refusal over the queue, and `alert-start` the start
-now confirmation while a quiet job runs, `alert-quit` and `alert-force-quit` the quit confirmations
-of the outside list; an alert draws only while it
-runs, so name one per launch, and `all` leaves them out. `settings` shows Settings over the queue
-with launch at login as that copy of the app finds it, which outside `/Applications` is "not
-offered"; `settings-on`, `settings-approval` and `settings-off` show the service's status as
-enabled, waiting for approval and not registered, and change nothing. `all` adds the timeline at
-each range over the queue and over `night`, and over `record-off` and `record-off-night`, and the
-four Settings variants.
+The variants:
+
+- **Fixtures:** `idle`, `queue`, `cancelled`, `dead`, `stopped`, `no-typical` and `0.7.0` (an older
+  robosled).
+- **The watchdog**, over the queue: `normal`, `yellow`, `red` and `floor`; over
+  `status-v2-busy.json`, `watch-observe`, only watching at red, and `watch-nobody`, every job marked
+  do-not-stop at red.
+- **Notices and problems:** the queue as a document with a notice, `degraded`, `format` (not
+  understood) and `config-error`; a document of another schema, `schema-2`; no document at all,
+  `not-found`, `state-unreadable` (exit 3, nothing printed), `exit-64`, `exit-70`, `malformed` and
+  `timeout`; the queue with the local record looking off, `record-off`.
+- **Rows:** holds reserving more than the machine has, `shortfall`; labels and a degraded reason with
+  control, bidirectional, zero-width and tag characters and a container hold, `untrusted`; six
+  running and seven waiting jobs, `many`; forty waiting and six running jobs with every block open,
+  capped at a 13-inch MacBook Air's visible height, 919 points, `crowded`; holds whose process the
+  app cannot read, `unchecked`; `chips`, every waiting reason's chip.
+- **Over `status-v2-busy.json`:** `busy`, the running rows' badges, timers and a reserve set by
+  hand; `reserve-states`, the reserve field open with a value moved into range, a reserve sent, one
+  not taken yet, and a robosled too old to set one; `queue-v2`, each ticket's own reason and a row
+  dragged over the queue with the "Start now" zone; `quiet`, two quiet jobs running and a quiet
+  waiting job.
+- **The memory bar:** `bar-byjob`, split by job beside Docker's VM; `bar-shortfall`, the jobs
+  reserving more than is free; `bar-hover`, the pointer on the bar's second part, its text under the
+  bar; `bar-pressed`, the free part's legend item held down; `palette`, three jobs with the outside
+  and Docker blocks open, every colour of the bar; `reserve-0`, `reserve-25` and `reserve-60`, an
+  idle 48 GiB Mac with 38.6 GiB outside robosled and the custom reserve at 0, 25 and 60 %.
+- **Docker**, over `docker-ok.json` beside a container job: closed, `docker`, and open,
+  `docker-open`, the bar's Docker part in its containers' zones, muted, then sharp; open, with twelve
+  containers, `docker-many`, with another engine, `docker-other-engine`, and with no Docker Desktop
+  VM on the Apple hypervisor, `docker-not-running`; closed, with Docker not answering in time,
+  `docker-no-answer`. The others answer `--docker` as a robosled that does not know it.
+- **Outside robosled**, over a made-up process table, against the next job's shortfall, one app
+  quitting and one offered Force Quit, the bar's outside part in five zones: closed and muted,
+  `outside`; open and sharp, `outside-open`; open with Other open too, the apps past the largest and
+  system and other users, `outside-other`; closed, with the shortfall while the five apps' memory in
+  RAM comes to more than the outside part, their zones scaled to fit, `outside-short`; open on a Mac
+  that compresses and swaps heavily, outside 39.4 GiB, two browsers mostly compressed or in swap,
+  the compressor holding 48.6 GiB in 21.5 GiB of RAM and 20.1 GiB in swap, `compressed`. Every
+  popover name scans the made-up process table once, as the open popover does.
+- **Other machines:** `machines`, three machines beside this Mac; `remote-detail`, one machine's
+  detail with a cancel in flight there and a start that got no answer; `remote-stale`, the same
+  detail read 75 s ago.
+- **The record:** two hours of made-up record before the queue's moment, with waits and their
+  reasons, a watchdog stop and its restart, a run past its timeout, a silence and a failed reading,
+  `night`, written under the temporary directory, and the same with the record looking off,
+  `record-off-night`.
+- **The icon:** `icons`, every state of the menu bar icon.
+- **Alerts:** `alert-stop`, `alert-cancel` and `alert-refused` show the stop confirmation (with a
+  command line holding hidden characters), the cancel confirmation and the refusal over the queue,
+  `alert-start` the start now confirmation while a quiet job runs, and `alert-quit` and
+  `alert-force-quit` the quit confirmations of the outside list. An alert draws only while it runs,
+  so name one per launch; `all` leaves them out.
+- **Settings:** `settings` shows Settings over the queue with launch at login as that copy of the
+  app finds it, which outside `/Applications` is "not offered"; `settings-on`, `settings-approval`
+  and `settings-off` show the service's status as enabled, waiting for approval and not registered,
+  and change nothing.
+
+`all` adds the timeline at each range over the queue and over `night`, and over `record-off` and
+`record-off-night`, and the four Settings variants.
 
 Two more debug flags drive a stop through the app's own path against a real `robosled`, without a
 click: `--answer yes|no` answers every confirmation unseen and prints its text to stderr, and
@@ -167,8 +181,8 @@ security unlock-keychain ~/Library/Keychains/coreslot-signing.keychain-db
 Then, from a clean checkout with the release tag at `HEAD`:
 
 ```sh
-git tag -a v0.1.0 -m "robosled-menubar 0.1.0"
-scripts/release.sh 0.1.0
+git tag -a vVERSION -m "robosled-menubar VERSION"
+scripts/release.sh VERSION
 ```
 
 `scripts/release.sh` refuses a dirty tree, or a version whose tag `vVERSION` is not at `HEAD`. It
