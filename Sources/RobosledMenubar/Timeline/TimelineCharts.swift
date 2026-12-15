@@ -308,24 +308,6 @@ func nowLine(_ c: inout Sketcher, _ size: CGSize, at x: Double) {
     c.stroke(now, with: .secondary, lineWidth: 1)
 }
 
-/// A reason's colour, always beside its name in the legend: the tone of its row of `Words.reasons`;
-/// grey for a code this app does not know.
-func reasonColor(_ key: String) -> Color { toneColor(Words.reasonTone(key)) }
-
-/// A tone of a reason, a chip or a badge, as a system colour.
-func toneColor(_ tone: ReasonTone?) -> Color {
-    switch tone {
-    case .orange: .orange
-    case .cyan: .cyan
-    case .gray: .gray
-    case .red: .red
-    case .mint: .mint
-    case .green: .green
-    case .brown: .brown
-    case nil: .gray
-    }
-}
-
 private struct ColorSwatch: View {
     let color: Color
     let text: String

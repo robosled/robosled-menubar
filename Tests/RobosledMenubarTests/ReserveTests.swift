@@ -9,11 +9,6 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
      "headroom_mib": 49152 - outside, "room_mib": 0, "outside_mib": outside, "outside_pct": outside * 100 / 49152]
 }
 
-/// Waits for `done`, five seconds at most.
-@MainActor private func until(_ done: () -> Bool) async {
-    for _ in 0..<500 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
-}
-
 @MainActor @Suite struct ReserveTests {
     // Mutation: show the reserve's figure at 0 too; the line reads "0.0 GiB · 0 %", red. Mutation:
     // show it from a robosled without `reserve_pct` (`Optional(… ?? 0)`); the older reading has a line, red.
@@ -58,17 +53,17 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
     ])
     func theHintFromTheReading(_ pct: Int, _ facts: String, _ limit: String, _ over: Bool) throws {
         let read = try JSONDecoder().decode(StatusDocument.Mem.self, from: JSONSerialization.data(withJSONObject: mem(20)))
-        #expect(Reserve.hint(read, pct: pct) == Reserve.Hint(facts: facts, limit: limit, over: over))
-        #expect(Reserve.hint(nil, pct: pct) == nil)
+        #expect(CustomReserve.hint(read, pct: pct) == CustomReserve.Hint(facts: facts, limit: limit, over: over))
+        #expect(CustomReserve.hint(nil, pct: pct) == nil)
     }
 
     // Rounded down, as robosled keeps it: 1 % of 128050 MiB is 1280 MiB. Mutation: round up
     // (`(m * p + 99) / 100`); 1281 MiB reads 1.3 GiB, red.
     @Test func theValueBesideTheSlider() {
-        #expect(Reserve.value(20, machineMiB: 49152) == "20 % · 9.6 GiB")
-        #expect(Reserve.value(1, machineMiB: 128050) == "1 % · 1.25 GiB")
-        #expect(Reserve.value(0, machineMiB: 49152) == "0 %")
-        #expect(Reserve.value(30, machineMiB: nil) == "30 %")
+        #expect(CustomReserve.value(20, machineMiB: 49152) == "20 % · 9.6 GiB")
+        #expect(CustomReserve.value(1, machineMiB: 128050) == "1 % · 1.25 GiB")
+        #expect(CustomReserve.value(0, machineMiB: 49152) == "0 %")
+        #expect(CustomReserve.value(30, machineMiB: nil) == "30 %")
     }
 
     // † Let go at 30, back at 20 while 30 is written, then the reading of 30: the knob stays at 20
@@ -81,13 +76,13 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         await store.readOnce()
         fake.holdsWrites.withLock { $0 = true }
         store.askReserve(30)
-        await until { fake.calls.count == 1 }
+        await waitFor { fake.calls.count == 1 }
         store.askReserve(20)
         fake.edit { $0["mem"] = mem(30) }
         await store.readOnce()
         #expect(store.reservePct == 30 && store.reserveAsked == 20)
         fake.holdsWrites.withLock { $0 = false }
-        await until { !store.reserveWriting && fake.calls.count == 2 }
+        await waitFor { !store.reserveWriting && fake.calls.count == 2 }
         #expect(fake.calls == [["memory", "30%"], ["memory", "20%"]])
         fake.edit { $0["mem"] = mem(20) }
         await store.readOnce()
@@ -103,11 +98,11 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         let store = fake.store()
         await store.readOnce()
         (25...27).forEach(store.askReserve)
-        await until { !store.reserveWriting && !fake.calls.isEmpty }
+        await waitFor { !store.reserveWriting && !fake.calls.isEmpty }
         #expect(fake.calls == [["memory", "27%"]])
         fake.answer("memory", 64, stderr: "robosled: usage")
         store.askReserve(40)
-        await until { fake.calls.count == 2 && !store.reserveWriting }
+        await waitFor { fake.calls.count == 2 && !store.reserveWriting }
         #expect(store.reserveAsked == nil)
     }
 
@@ -132,7 +127,7 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         let store = fake.store()
         await store.readOnce()
         let legend = store.live!.memory.legend
-        #expect(legend.suffix(2).map(\.kind) == [.reserve, .room] && legend.first { $0.kind == .reserve }?.help == Reserve.tip)
+        #expect(legend.suffix(2).map(\.kind) == [.reserve, .room] && legend.first { $0.kind == .reserve }?.help == CustomReserve.tip)
         #expect(legend.first { $0.kind == .reserve }?.text == "custom reserve 9.6 GiB")
         fake.edit { $0["mem"] = mem(25, outside: 39533) }
         await store.readOnce()

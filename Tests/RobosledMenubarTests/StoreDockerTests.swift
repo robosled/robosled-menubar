@@ -13,13 +13,7 @@ import Testing
         var value: Int { n.withLock { $0 } }
     }
 
-    private final class Clock: Sendable {
-        private let t = Mutex(Date(timeIntervalSince1970: 1_000_000))
-        func advance(_ s: TimeInterval) { t.withLock { $0 += s } }
-        var now: Date { t.withLock { $0 } }
-    }
-
-    private func store(asked: Count, clock: Clock = Clock()) -> Store {
+    private func store(asked: Count, clock: TestClock = TestClock(Date(timeIntervalSince1970: 1_000_000))) -> Store {
         let runner = Runner { _, args, _, _ in
             switch args.first {
             case "version": return RunResult(exitCode: 0, stdout: Data("robosled 0.8.0 (protocol formats: 2)".utf8))
@@ -32,11 +26,6 @@ import Testing
         }
         // The fake never runs the file; it only has to exist.
         return Store(feed: Feed(find: { _ in URL(filePath: "/bin/sh") }, runner: runner, stateDir: FileManager.default.temporaryDirectory, clock: { clock.now }))
-    }
-
-    private func waitFor(_ what: String, _ done: () -> Bool) async {
-        for _ in 0..<200 where !done() { try? await Task.sleep(for: .milliseconds(25)) }
-        #expect(done(), "\(what)")
     }
 
     // Mutation: call `refreshDocker()` outside `if !visible.isEmpty` in `ingest`; the hidden app asks, red.
@@ -55,7 +44,7 @@ import Testing
     // Mutation: return `docker` from `dockerShown` without `DockerSource.shown`, or leave `dockerAt`
     // unset when the reading lands; the ten-minute-old reading is drawn, or none is, red.
     @Test func aReadingFromBeforeThePopoverClosedIsNotDrawn() async {
-        let (asked, clock) = (Count(), Clock())
+        let (asked, clock) = (Count(), TestClock(Date(timeIntervalSince1970: 1_000_000)))
         let store = store(asked: asked, clock: clock)
         store.start()
         await waitFor("the first reading") { store.reading != nil }
