@@ -2,8 +2,9 @@ import AppKit
 import CoreText
 import RobosledKit
 
-/// The robot's head on the sled runner, the job box riding behind it: one colour, the state
-/// carried by shape alone. Drawn in a 22 by 18 box, y down.
+/// The robot's head, its visor the screen: eyes when nothing runs, the running count, or a
+/// warning. Waiting commands stand beside it as parcels. One colour, the state carried by shape
+/// alone. Drawn in a 22 by 18 box, y down.
 @MainActor
 enum MenuBarIcon {
     static let size = NSSize(width: 22, height: 18)
@@ -34,17 +35,17 @@ enum MenuBarIcon {
         }
     }
 
-    /// The running count as the box shows it: two digits at most.
+    /// The running count as the screen shows it: two digits at most.
     nonisolated static func digits(_ n: Int) -> String { n > 99 ? "99" : "\(n)" }
 
-    /// The count's size in points: one digit larger, so it fills the box.
-    nonisolated static func points(_ digits: String) -> CGFloat { digits.count == 1 ? 8.6 : 6.3 }
+    /// The count's size in points: one digit larger, two as wide as the screen allows.
+    nonisolated static func points(_ digits: String) -> CGFloat { digits.count == 1 ? 11.5 : 9.6 }
 
-    /// The waiting bars over the box: at most two.
-    nonisolated static func bars(waiting: Int) -> Int { min(max(waiting, 0), 2) }
+    /// The parcels beside the head: one per waiting command, at most four.
+    nonisolated static func parcels(waiting: Int) -> Int { min(max(waiting, 0), 4) }
 
-    /// The box's corners and the runner's front curl share one radius.
-    nonisolated private static let box = NSRect(x: 11.3, y: 6.2, width: 9.3, height: 8.8), curl: CGFloat = 3.2
+    /// The screen and its corner radius; the marks on it are cut through the head.
+    nonisolated private static let screen = NSRect(x: 2.0, y: 4.2, width: 13.6, height: 11.6), corner: CGFloat = 3.4
 
     nonisolated private static func draw(_ state: IconState) {
         guard let context = NSGraphicsContext.current else { return }
@@ -53,63 +54,49 @@ enum MenuBarIcon {
         case .waiting(let n, let m): (n, m)
         default: (0, 0)
         }
-        let faint = NSColor.black.withAlphaComponent(0.45)
         context.saveGraphicsState()
         defer { context.restoreGraphicsState() }
         if state == .unavailable { context.cgContext.setAlpha(0.45) }
         context.cgContext.beginTransparencyLayer(auxiliaryInfo: nil)
+        NSColor.black.set()
         knockout(context, { head(calm: state == .unavailable || (state != .pressure && running == 0)) }, cut: {
-            stroke(NSBezierPath(roundedRect: NSRect(x: 1.85, y: 4.35, width: 6.7, height: 6.3), xRadius: 2.1, yRadius: 2.1), 0.7)
-            NSBezierPath(roundedRect: NSRect(x: 3.9, y: 5.9, width: 1.05, height: 2.5), xRadius: 0.52, yRadius: 0.52).fill()
-            NSBezierPath(roundedRect: NSRect(x: 6.0, y: 5.9, width: 1.05, height: 2.5), xRadius: 0.52, yRadius: 0.52).fill()
-            stroke(curve((0.9, 11.6), [(2.8, 12.8, 7.4, 12.8, 9.7, 11.4)]), 0.6, cap: .butt)
+            stroke(NSBezierPath(roundedRect: screen, xRadius: corner, yRadius: corner), 0.8)
+            switch state {
+            case .unavailable:
+                for x in [4.45, 9.96] { rounded(x, 9.42, 3.19, 1.30, 0.65) }
+            case .pressure:
+                rounded(7.71, 6.08, 2.17, 5.65, 1.09)
+                NSBezierPath(ovalIn: NSRect(x: 8.8 - 1.23, y: 13.48 - 1.23, width: 2.46, height: 2.46)).fill()
+            case _ where running > 0:
+                let text = digits(running), size = points(text)
+                glyphs(text, points: size, centre: screen.midX, baseline: screen.midY + size * 0.36).fill()
+            default:
+                for x in [4.89, 10.39] { rounded(x, 7.25, 2.32, 5.51, 1.16) }
+            }
         })
-        let hollow = NSBezierPath(roundedRect: box.insetBy(dx: 0.6, dy: 0.6), xRadius: curl - 0.6, yRadius: curl - 0.6)
-        let slash = NSBezierPath()
-        slash.move(to: NSPoint(x: 10.9, y: 15.6))
-        slash.line(to: NSPoint(x: 21.0, y: 5.6))
-        let filled = { NSBezierPath(roundedRect: box, xRadius: curl, yRadius: curl).fill() }
-        if state == .unavailable {
-            knockout(context, { stroke(hollow, 1.2) }, cut: { stroke(slash, 2.6) })
-            stroke(slash, 1.2)
-        } else if state == .pressure {
-            knockout(context, filled, cut: {
-                NSBezierPath(roundedRect: NSRect(x: 15.25, y: 7.56, width: 1.4, height: 4.46), xRadius: 0.7, yRadius: 0.7).fill()
-                NSBezierPath(ovalIn: NSRect(x: 15.95 - 0.8, y: 13.34 - 0.8, width: 1.6, height: 1.6)).fill()
-            })
-        } else if running == 0 {
-            faint.set()
-            stroke(hollow, 1.2)
-        } else {
-            let text = digits(running), size = points(text)
-            knockout(context, filled, cut: { glyphs(text, points: size, centre: box.midX, baseline: box.midY + size * 0.36).fill() })
-        }
-        faint.set()
-        for i in 0..<bars(waiting: waiting) {
-            let d = CGFloat(i)
-            NSBezierPath(roundedRect: NSRect(x: box.minX + 1 + d * 0.6, y: box.minY - 2.3 - d * 2.2, width: box.width - 2 - d * 1.2, height: 1.6), xRadius: 0.8, yRadius: 0.8).fill()
-        }
+        NSColor.black.withAlphaComponent(0.45).set()
+        for y in [14.4, 10.0, 5.6, 1.2].prefix(parcels(waiting: waiting)) { rounded(18.4, y, 3.6, 3.6, 1.1) }
         context.cgContext.endTransparencyLayer()
     }
 
-    /// Antenna (up at rest, bent back while working), hood, scarf with two tails, and the runner
-    /// curling up at the front with the box's corner radius.
+    /// The antenna (straight up while nothing runs, bent back while working) and the head.
     nonisolated private static func head(calm: Bool) {
-        NSColor.black.set()
         if calm {
-            stroke(curve((6.5, 3.4), [(6.5, 3.4, 6.5, 1.9, 6.5, 1.9)]), 0.95)
-            NSBezierPath(ovalIn: NSRect(x: 6.5 - 1.15, y: 1.2 - 1.15, width: 2.3, height: 2.3)).fill()
+            stroke(curve((8.8, 3.0), [(8.8, 3.0, 8.8, 1.9, 8.8, 1.9)]), 1)
+            NSBezierPath(ovalIn: NSRect(x: 8.8 - 1.15, y: 1.2 - 1.15, width: 2.3, height: 2.3)).fill()
         } else {
-            stroke(curve((6.7, 3.4), [(6.9, 2.4, 6.4, 1.7, 5.3, 1.4)]), 0.95)
-            NSBezierPath(ovalIn: NSRect(x: 4.35 - 1.15, y: 1.25 - 1.15, width: 2.3, height: 2.3)).fill()
+            stroke(curve((9.0, 3.0), [(9.2, 2.1, 8.6, 1.5, 7.4, 1.3)]), 1)
+            NSBezierPath(ovalIn: NSRect(x: 6.5 - 1.15, y: 1.25 - 1.15, width: 2.3, height: 2.3)).fill()
         }
-        curve((0.8, 7.6), [(0.7, 5.4, 1.1, 3.9, 2.2, 3.2), (3.6, 2.8, 5.6, 2.7, 7.3, 3.1), (9.3, 3.6, 10.4, 5.2, 10.3, 7.6),
-                           (10.2, 10.2, 8.6, 11.8, 5.6, 11.8), (2.6, 11.8, 0.9, 10.3, 0.8, 7.6)]).fill()
-        curve((1.3, 11.9), [(3.2, 13.2, 7.6, 13.2, 9.6, 11.8), (9.6, 11.8, 9.9, 13.3, 9.9, 13.3), (7.6, 14.8, 3, 14.8, 1, 13.4)]).fill()
-        curve((1.6, 12.4), [(1, 12, 0.5, 11.9, 0, 12.1), (0, 12.1, 0.1, 13, 0.1, 13), (0.6, 12.8, 1.1, 12.9, 1.6, 13.3)]).fill()
-        curve((1.6, 13.5), [(1, 13.7, 0.6, 14.1, 0.3, 14.6), (0.3, 14.6, 0.9, 15, 0.9, 15), (1.2, 14.6, 1.6, 14.3, 2.1, 14.2)]).fill()
-        let (k, x) = (curl * 0.5523, 21.25 - curl) // a quarter circle as one cubic, rising just clear of the box
-        stroke(curve((1.4, 16.6), [(1.4, 16.6, x, 16.6, x, 16.6), (x + k, 16.6, x + curl, 16.6 - curl + k, x + curl, 16.6 - curl)]), 1.4)
+        let hood = curve((0, 10.2), [(0, 5.6, 1.4, 3.2, 4.0, 2.8), (5.8, 2.5, 11.8, 2.5, 13.6, 2.8), (16.2, 3.2, 17.6, 5.6, 17.6, 10.2),
+                                     (17.6, 15.5, 15.6, 18, 8.8, 18), (2.0, 18, 0, 15.5, 0, 10.2)])
+        hood.close()
+        hood.fill()
+    }
+
+    /// Fills a rounded rect at (x, y), y down.
+    nonisolated private static func rounded(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat) {
+        NSBezierPath(roundedRect: NSRect(x: x, y: y, width: w, height: h), xRadius: r, yRadius: r).fill()
     }
 
     /// A path from `start` through cubic segments (c1x, c1y, c2x, c2y, x, y); a straight segment
@@ -121,9 +108,9 @@ enum MenuBarIcon {
         return p
     }
 
-    nonisolated private static func stroke(_ path: NSBezierPath, _ width: CGFloat, cap: NSBezierPath.LineCapStyle = .round) {
+    nonisolated private static func stroke(_ path: NSBezierPath, _ width: CGFloat) {
         path.lineWidth = width
-        path.lineCapStyle = cap
+        path.lineCapStyle = .round
         path.lineJoinStyle = .round
         path.stroke()
     }
