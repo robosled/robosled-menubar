@@ -48,9 +48,12 @@ import Testing
         #expect(Version.parse(versionLine: line) == nil)
     }
 
-    // Mutation: order by `description`, as text; 0.10.0 sorts before 0.9.9, red.
+    // As numbers, field by field. Mutation: order by `description`, as text; 0.10.0 sorts before
+    // 0.9.9, red. Mutation: leave the patch out of the comparison; red.
     @Test func versionsOrderByNumber() {
         #expect(Version(0, 7, 0) < .minimum && !(Version(0, 8, 0) < .minimum) && Version(0, 10, 0) > Version(0, 9, 9))
+        #expect(Version(1, 10, 0) > Version(1, 9, 9) && Version(2, 0, 0) > Version(1, 99, 99))
+        #expect(Version(1, 0, 1) > Version(1, 0, 0) && !(Version(1, 0, 0) > Version(1, 0, 0)))
     }
 }
 
@@ -62,8 +65,8 @@ import Testing
         let first = root.appending(path: "first"), second = root.appending(path: "second")
         let real = root.appending(path: "real")
         for d in [first, second, real] { try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true) }
-        try write(first.appending(path: "robosled"), mode: 0o644)
-        try write(real.appending(path: "robosled-0.8.0"), mode: 0o755)
+        try script(first.appending(path: "robosled"), mode: 0o644)
+        try script(real.appending(path: "robosled-0.8.0"))
         try FileManager.default.createSymbolicLink(
             at: second.appending(path: "robosled"), withDestinationURL: real.appending(path: "robosled-0.8.0"))
 
@@ -78,9 +81,9 @@ import Testing
         let dir = root.appending(path: "bin"), other = root.appending(path: "other")
         try FileManager.default.createDirectory(at: dir.appending(path: "robosled"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
-        try write(other.appending(path: "robosled"), mode: 0o755)
+        try script(other.appending(path: "robosled"))
         let pick = root.appending(path: "mine")
-        try write(pick, mode: 0o755)
+        try script(pick)
 
         #expect(Locate.find(override: pick, directories: [dir, other], path: nil)?.path == pick.path)
         #expect(Locate.find(override: nil, directories: [dir, other], path: nil)?.path
@@ -92,9 +95,9 @@ import Testing
     @Test func theSearchLooksForRobosledInTheStandardPlacesAndIgnoresTheFormerName() throws {
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        try write(root.appending(path: "coreslot"), mode: 0o755)
+        try script(root.appending(path: "coreslot"))
         #expect(Locate.find(override: nil, directories: [root], path: root.path) == nil)
-        try write(root.appending(path: "robosled"), mode: 0o755)
+        try script(root.appending(path: "robosled"))
         #expect(Locate.find(override: nil, directories: [root], path: nil)?.lastPathComponent == "robosled")
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         #expect(Locate.standardDirectories.map(\.path) == [home + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"])
@@ -106,11 +109,6 @@ import Testing
         let home = String(cString: try #require(getpwuid(getuid())).pointee.pw_dir) + "/.config/robosled/config.toml"
         #expect(Locate.configFile(environment: ["ROBOSLED_STATE_DIR": "/s/", "HOME": "/elsewhere"]) == "/s/config.toml")
         #expect(Locate.configFile(environment: ["HOME": "/elsewhere"]) == home && Locate.configFile(environment: ["ROBOSLED_STATE_DIR": ""]) == home)
-    }
-
-    private func write(_ url: URL, mode: Int) throws {
-        try Data("#!/bin/sh\n".utf8).write(to: url)
-        try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
     }
 }
 
@@ -124,16 +122,9 @@ import Testing
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let exe = root.appending(path: "robosled")
-        try Data(("#!/bin/sh\n" + (line.isEmpty ? "" : "echo '\(line)'\n")).utf8).write(to: exe) // "": prints nothing
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: exe.path)
+        try script(exe, "#!/bin/sh\n" + (line.isEmpty ? "" : "echo '\(line)'\n")) // "": prints nothing
         #expect(await RobosledBinary.probe(exe)?.version == want)
     }
-}
-
-func temporaryDirectory() throws -> URL {
-    let url = FileManager.default.temporaryDirectory.appending(path: "robosled-menubar-\(UUID().uuidString)")
-    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    return url
 }
 
 @Suite struct RunnerTests {
@@ -230,13 +221,22 @@ func temporaryDirectory() throws -> URL {
         defer { try? FileManager.default.removeItem(at: root) }
         let (plain, garbage) = (root.appending(path: "plain"), root.appending(path: "garbage"))
         try Data("#!/bin/sh\n".utf8).write(to: plain) // 0644: EACCES
-        try Data("not a program".utf8).write(to: garbage)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: garbage.path) // ENOEXEC
+        try script(garbage, "not a program") // ENOEXEC
         for url in [plain, garbage] {
             #expect(await Runner.process.run(url, [], environment: nil, timeout: .seconds(5)).exitCode == nil, "\(url.lastPathComponent)")
         }
         let long = await Runner.process.run(URL(filePath: "/bin/echo"), [String(repeating: "x", count: 2 << 20)], environment: nil, timeout: .seconds(5))
         #expect(long.exitCode == -E2BIG)
         #expect(interpret(long, binary: RobosledBinary(url: plain, version: .minimum)) == .problem(.failed(exitCode: -E2BIG)))
+    }
+
+    // Mutation: keep stderr to `outputLimit`; all 10 000 bytes stay, red. Mutation: dup2 stderr onto
+    // stdout; stdout carries the e's, red.
+    @Test func stderrKeepsItsFirst4KiB() async {
+        let script = "/usr/bin/head -c 10000 /dev/zero | /usr/bin/tr '\\0' e >&2; echo out"
+        let r = await Runner.process.run(URL(filePath: "/bin/sh"), ["-c", script], environment: nil, timeout: .seconds(10))
+        #expect(r.exitCode == 0 && !r.timedOut)
+        #expect(r.stderr.count == 4096 && r.stderr.allSatisfy { $0 == UInt8(ascii: "e") })
+        #expect(r.stdout == Data("out\n".utf8))
     }
 }

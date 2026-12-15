@@ -8,6 +8,8 @@ package enum AlertText {
         package let message: String
         /// The button that acts; "Cancel" is the other one, and the default.
         package let confirm: String
+
+        package init(title: String, message: String, confirm: String) { (self.title, self.message, self.confirm) = (title, message, confirm) }
     }
 
     /// How much of a command line the stop confirmation shows.
@@ -59,6 +61,27 @@ package enum AlertText {
                 it ends as failed, and whoever started it decides what next.
                 """,
             confirm: "Stop")
+    }
+
+    /// Whether "Start now" (`robosled start <id>`) asks first: only when the ticket does not fit
+    /// the room, or the watchdog's level is not green, an empty level (no recent reading)
+    /// included. Keys of one reading, no rule of robosled's.
+    package static func startNowAsks(_ t: StatusDocument.Ticket, mem: StatusDocument.Mem?, watch: StatusDocument.Watch) -> Bool {
+        guard let mem else { return true }
+        return t.needMiB > (mem.roomMiB ?? mem.freeMiB) || watch.level != "green"
+    }
+
+    /// The start now confirmation, with the quiet window's sentence while a quiet job runs.
+    /// `host`: another machine's, named in the title.
+    package static func startNow(_ t: StatusDocument.Ticket, mem: StatusDocument.Mem?, holds: [StatusDocument.Hold], host: String? = nil) -> Alert {
+        let command = LabelSplit.named(t.label)
+        let figures = "It needs \(Formatting.gib(t.needMiB))" + (mem.map { " and \(Formatting.gib($0.freeMiB)) is free" } ?? "") + ". "
+        let quiet = holds.filter(\.quiet).first.map { " A quiet window of \(LabelSplit.named($0.label)) is open: this job starts beside it." } ?? ""
+        return Alert(
+            title: "Start \(command)\(on(host)) now?",
+            message: figures + "It starts whatever the room, reserves its full need, and other jobs wait until memory frees; "
+                + "the watchdog may stop it like any job." + quiet,
+            confirm: "Start now")
     }
 
     /// " on test-host", or nothing for this Mac.

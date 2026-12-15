@@ -19,7 +19,7 @@ package struct LabelSplit: Sendable, Equatable {
     }
 
     /// The command as a sentence names it, escaped.
-    static func named(_ label: String) -> String { SafeText.display(LabelSplit(label).command) }
+    package static func named(_ label: String) -> String { SafeText.display(LabelSplit(label).command) }
 }
 
 /// One badge of a running row: its words, its tone and what its hover adds.
@@ -113,13 +113,11 @@ package enum QuietLine {
 
     /// "a", "a and b", "a, b and c".
     private static func names(_ holds: [StatusDocument.Hold]) -> String? {
-        let n = holds.map { LabelSplit.named($0.label) }
-        guard let last = n.last else { return nil }
-        return n.count == 1 ? last : n.dropLast().joined(separator: ", ") + " and " + last
+        holds.isEmpty ? nil : Formatting.list(holds.map { LabelSplit.named($0.label) })
     }
 }
 
-/// The count beside the menu bar glyph: this Mac's waiting and stalled tickets.
+/// The waiting count of a machine's line in Machines: its waiting and stalled tickets.
 package enum WaitingCount {
     package static func of(_ tickets: [StatusDocument.Ticket]) -> Int {
         tickets.filter { $0.state == "waiting" || $0.state == "stalled" }.count

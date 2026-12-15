@@ -12,9 +12,9 @@ set -euo pipefail
 
 die() { echo "make-fixtures: $*" >&2; exit 1; }
 
-[ $# -eq 1 ] || die "usage: ROBOSLED_STATE_DIR=<fresh empty directory> $0 COR"
-cor=$1
-[ -x "$cor" ] || die "$cor is not an executable"
+[ $# -eq 1 ] || die "usage: ROBOSLED_STATE_DIR=<fresh empty directory> $0 ROBOSLED"
+robosled=$1
+[ -x "$robosled" ] || die "$robosled is not an executable"
 state=${ROBOSLED_STATE_DIR:-}
 [ -n "$state" ] || die "set ROBOSLED_STATE_DIR to a fresh empty directory"
 case $state in /*) ;; *) die "ROBOSLED_STATE_DIR must be an absolute path" ;; esac
@@ -27,7 +27,7 @@ command -v python3 >/dev/null || die "python3 is required"
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=$root/Tests/RobosledKitTests/Fixtures
 stage=$(mktemp -d)
-echo "make-fixtures: $("$cor" version)"
+echo "make-fixtures: $("$robosled" version)"
 
 # A smaller reserve leaves room for the needs below on a machine that is already busy.
 printf '[memory]\nreserve = "256M"\n\n[telemetry]\nenabled = true\n' >"$state/config.toml"
@@ -42,14 +42,14 @@ trap cleanup EXIT
 
 # start ARGS... runs `robosled run ARGS` in the background and leaves its pid in $last.
 start() {
-    "$cor" run "$@" >/dev/null 2>&1 &
+    "$robosled" run "$@" >/dev/null 2>&1 &
     last=$!
     started+=("$last")
 }
 
 st() {
     local rc=0
-    "$cor" status --json || rc=$?
+    "$robosled" status --json || rc=$?
     [ $rc -eq 0 ] || die "status --json exited $rc"
 }
 
@@ -106,8 +106,8 @@ capture() {
 }
 
 # Two counted runs give demo:short and demo:long a typical run time.
-"$cor" run --restart=yes --label demo:short --mem 64M -- sleep 1 >/dev/null 2>&1
-"$cor" run --restart=yes --label demo:long --mem 64M -- sleep 8 >/dev/null 2>&1
+"$robosled" run --restart=yes --label demo:short --mem 64M -- sleep 1 >/dev/null 2>&1
+"$robosled" run --restart=yes --label demo:long --mem 64M -- sleep 8 >/dev/null 2>&1
 capture idle
 
 # Two holds, one of them stoppable, and two tickets that do not fit until the large hold ends.
@@ -132,8 +132,8 @@ capture queue
     "$stage/status-queue.json")" = true ] || die "the queue state is not two holds and two waiting tickets"
 
 # Both tickets withdrawn, both holds ended by SIGTERM.
-"$cor" cancel "$(ticket_id "$wait1")" >/dev/null
-"$cor" cancel "$(ticket_id "$wait2")" >/dev/null
+"$robosled" cancel "$(ticket_id "$wait1")" >/dev/null
+"$robosled" cancel "$(ticket_id "$wait2")" >/dev/null
 finish "$wait1" 75
 finish "$wait2" 75
 kill -TERM "$short" "$long"
@@ -154,7 +154,7 @@ until_status "the ticket" '.tickets | length == 1'
 until_waiting
 sleep 2
 capture no-typical
-"$cor" cancel "$(ticket_id "$waiter")" >/dev/null
+"$robosled" cancel "$(ticket_id "$waiter")" >/dev/null
 finish "$waiter" 75
 until_status "the cancelled ticket gone" '.tickets | length == 0'
 capture cancelled
@@ -170,20 +170,16 @@ until_status "a dead ticket" '[.tickets[] | select(.state == "dead")] | length =
 capture dead
 kill -TERM "$hold"
 finish "$hold" 143
-"$cor" report --days 1 --json >"$stage/report.json" || die "report --json failed"
+"$robosled" report --days 1 --json >"$stage/report.json" || die "report --json failed"
 
-# The state directory's path becomes a placeholder and process names become proc-1, proc-2, ...;
-# then nothing may name another label, a temporary directory, the user or home.
+# The state directory's path becomes a placeholder; then nothing may name another label, a
+# temporary directory, the user or home.
 python3 -I - "$stage" "$(id -un)" "$HOME" "$state" "$(cd "$state" && pwd -P)" <<'PY'
 import json, os, sys
 
 stage, user, home = sys.argv[1], sys.argv[2], sys.argv[3]
 state_paths = sorted({sys.argv[4], sys.argv[5]}, key=len, reverse=True)
 placeholder = "/tmp/robosled-fixture-state"
-names = {}
-
-def alias(name):
-    return names.setdefault(name, "proc-%d" % (len(names) + 1))
 
 def labels(value, path):
     if isinstance(value, dict):
@@ -204,22 +200,8 @@ files = sorted(os.path.join(d, f) for d, _, fs in os.walk(stage) for f in fs)
 for path in files:
     with open(path, encoding="utf-8") as f:
         lines = [placed(line) for line in f]
-    if not path.endswith(".jsonl"):
-        with open(path, "w", encoding="utf-8") as f:
-            f.writelines(lines)
-        continue
-    out = []
-    for line in lines:
-        o = json.loads(line)
-        if o.get("e") == "memory":
-            for p in o.get("top") or []:
-                p["name"] = alias(p["name"])
-            if o.get("vm"):
-                o["vm"]["name"] = alias(o["vm"]["name"])
-            line = json.dumps(o, separators=(",", ":"), ensure_ascii=False) + "\n"
-        out.append(line)
     with open(path, "w", encoding="utf-8") as f:
-        f.writelines(out)
+        f.writelines(lines)
 
 bad = []
 for path in files:

@@ -2,29 +2,6 @@ import Foundation
 import Testing
 @testable import RobosledKit
 
-/// The recorded states of `Fixtures/`, written by scripts/make-fixtures.sh.
-enum Fixture {
-    static let directory = Bundle.module.url(forResource: "Fixtures", withExtension: nil)!
-
-    static var statusNames: [String] {
-        let all = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        return all.filter { $0.hasPrefix("status-") && $0.hasSuffix(".json") }.sorted()
-    }
-
-    static func object(_ name: String) throws -> [String: Any] {
-        try #require(JSONSerialization.jsonObject(with: data(name)) as? [String: Any])
-    }
-
-    /// The fixture's bytes; with `change`, its JSON changed and encoded again.
-    static func data(_ name: String, _ change: ((inout [String: Any]) -> Void)? = nil) throws -> Data {
-        let bytes = try Data(contentsOf: directory.appending(path: name))
-        guard let change else { return bytes }
-        var raw = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
-        change(&raw)
-        return try JSONSerialization.data(withJSONObject: raw)
-    }
-}
-
 @Suite struct StatusTests {
     @Test func theFixturesAreThere() {
         #expect(Fixture.statusNames.count >= 7, "\(Fixture.statusNames)")

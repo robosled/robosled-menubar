@@ -53,12 +53,12 @@ package struct Version: Comparable, Sendable, CustomStringConvertible {
 package struct RobosledBinary: Sendable, Equatable {
     package let url: URL
     package let version: Version
-    /// The file's `StatusSource.identity` when it was read: the same file overwritten in place is another binary.
-    package var identity: [Int64] = []
+    /// The file's stamp when it was read: the same file overwritten in place is another binary.
+    package var stamp: FileStamp?
 
     /// Runs `robosled version` at `url`; nil when it does not answer with a version line.
-    package static func probe(_ url: URL, runner: Runner = .process, timeout: Duration = .seconds(5)) async -> RobosledBinary? {
-        let r = await runner.run(url, ["version"], environment: nil, timeout: timeout)
+    package static func probe(_ url: URL, runner: Runner = .process) async -> RobosledBinary? {
+        let r = await runner.run(url, ["version"], environment: nil, timeout: .seconds(5))
         guard r.exitCode == 0, !r.timedOut,
               let version = Version.parse(versionLine: String(decoding: r.stdout, as: UTF8.self))
         else { return nil }
@@ -80,10 +80,15 @@ package enum Locate {
     /// `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`.
     package static var standardDirectories: [URL] {
         [
-            FileManager.default.homeDirectoryForCurrentUser.appending(path: ".local/bin", directoryHint: .isDirectory),
+            localBin(),
             URL(filePath: "/opt/homebrew/bin", directoryHint: .isDirectory),
             URL(filePath: "/usr/local/bin", directoryHint: .isDirectory),
         ]
+    }
+
+    /// `~/.local/bin`, where robosled's `install.sh` puts it.
+    static func localBin(_ home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+        home.appending(path: ".local/bin", directoryHint: .isDirectory)
     }
 
     /// The configuration file of a `robosled` run with `environment`, by robosled's rule: `config.toml`

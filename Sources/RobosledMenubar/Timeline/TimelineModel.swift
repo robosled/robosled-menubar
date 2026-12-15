@@ -25,7 +25,6 @@ struct TimelineModel {
 
     struct Memory {
         let chart: Chart?
-        let largest: String?
     }
 
     struct Chart {
@@ -69,7 +68,6 @@ struct TimelineModel {
         /// Nil for a wait that ended without a start.
         let runFromNS: Int64?
         let toNS: Int64
-        let live: Bool
         let stopped: Bool
         let restart: Bool
         let timedOut: Bool
@@ -107,12 +105,12 @@ extension Store {
         let chart = off ? nil : memoryChart(doc, range: range, startNS: start, endNS: endNS, nowNS: nowNS)
         // Samples are written only while a command runs, so an idle range holds none. The file is the
         // one the `robosled` this app runs reads, in the environment it is run in.
-        let environment = ProcessInfo.processInfo.environment.merging(chosenStateDir.map { ["ROBOSLED_STATE_DIR": $0.path] } ?? [:]) { $1 }
+        let environment = ProcessInfo.processInfo.environment.merging(stateDirOverlay) { $1 }
         let empty = off || chart?.segments.isEmpty == true ? (looksOff: off, configFile: Locate.configFile(environment: environment)) : nil
         return TimelineModel(
             startNS: start, viewEndNS: viewEnd, endNS: endNS, nowNS: nowNS,
             totals: totals(doc, rows: shown, chart: chart, startNS: start, viewEndNS: viewEnd, recordOff: off),
-            memory: empty == nil ? .init(chart: chart, largest: largestProcesses(5)) : nil,
+            memory: empty == nil ? .init(chart: chart) : nil,
             strip: empty == nil ? strip(all, fromNS: start, toNS: min(endNS, nowNS)) : nil, empty: empty,
             rows: shown,
             labels: labelColors.labels)
@@ -142,7 +140,7 @@ extension Store {
             let waitFrom = a?.arrivalNS ?? (h.stops > 0 || (a?.key.attempt ?? 1) > 1 ? nil : h.arrivalNS)
             out.append(.init(
                 id: h.name, run: h.name, rawLabel: h.label, label: SafeText.display(h.label), color: color(h.label), waitFromNS: waitFrom,
-                runFromNS: h.startNS, toNS: nowNS, live: true, stopped: false, restart: h.stops > 0, timedOut: false,
+                runFromNS: h.startNS, toNS: nowNS, stopped: false, restart: h.stops > 0, timedOut: false,
                 forecastEndNS: h.leftS.flatMap { $0 > 0 ? ahead(nowNS, $0) : nil }, forecastStartNS: nil,
                 detail: [
                     SafeText.display(h.label) + (h.container == true ? " · container" : ""),
@@ -155,7 +153,7 @@ extension Store {
             let first = t.position == 1, from = t.name.flatMap { record.runs.waiting(ticketName: $0)?.arrivalNS } ?? t.createdNS
             out.append(.init(
                 id: t.id, run: t.id, rawLabel: t.label, label: SafeText.display(t.label), color: color(t.label), waitFromNS: from, runFromNS: nil,
-                toNS: nowNS, live: true, stopped: false, restart: false, timedOut: false, forecastEndNS: nil,
+                toNS: nowNS, stopped: false, restart: false, timedOut: false, forecastEndNS: nil,
                 forecastStartNS: first ? t.expectedWaitS.flatMap { $0 > 0 ? ahead(nowNS, $0) : nil } : nil,
                 detail: [
                     SafeText.display(t.label), "waiting since \(clock(from)), \(duration(from, nowNS))",
@@ -191,7 +189,7 @@ extension Store {
         if a.failOpen == "timeout" { detail.append("went on outside the budget after its timeout") }
         return .init(
             id: "\(a.key.run)/\(a.key.attempt)", run: a.key.run, rawLabel: a.label, label: SafeText.display(a.label), color: color(a.label),
-            waitFromNS: a.admittedNS == from ? nil : from, runFromNS: a.admittedNS, toNS: end.timeNS, live: false,
+            waitFromNS: a.admittedNS == from ? nil : from, runFromNS: a.admittedNS, toNS: end.timeNS,
             stopped: watchdog, restart: a.key.attempt > 1, timedOut: a.failOpen == "timeout",
             forecastEndNS: nil, forecastStartNS: nil, detail: detail)
     }
@@ -206,7 +204,7 @@ extension Store {
         if r.failOpen == "timeout" { detail.append("went on outside the budget after its timeout") }
         return .init(
             id: "log/\(index)", run: "log/\(index)", rawLabel: r.label, label: SafeText.display(r.label), color: color(r.label), waitFromNS: r.timeNS, runFromNS: ran,
-            toNS: end, live: false, stopped: r.stops > 0, restart: false, timedOut: r.failOpen == "timeout",
+            toNS: end, stopped: r.stops > 0, restart: false, timedOut: r.failOpen == "timeout",
             forecastEndNS: nil, forecastStartNS: nil, detail: detail)
     }
 
@@ -255,17 +253,6 @@ extension Store {
             peak: segments.joined().max { $0.inUseMiB < $1.inUseMiB }, reservedNowMiB: endNS > nowNS ? reservedNow : nil)
     }
 
-    /// A list of the largest processes, not of what is outside robosled; "others" closes it. From
-    /// `memory.top` and the Docker VM's largest process, `memory.vm`, unless `top` names it, of a
-    /// line at most 2 minutes old by the series' time rule.
-    func largestProcesses(_ count: Int) -> String? {
-        guard let line = record.memory, placed(line.timeNS, nowNS: now.nanosecondsSince1970, spanS: 120) else { return nil }
-        let largest = (line.top + [line.vm].compactMap { $0 }.filter { !line.top.contains($0) }).sorted { $0.footprintMiB > $1.footprintMiB }
-        guard !largest.isEmpty else { return nil }
-        return "Largest processes: " + largest.prefix(count).map { "\(SafeText.display($0.name)) \(Formatting.size($0.footprintMiB))" }
-            .joined(separator: ", ") + ", others"
-    }
-
     // MARK: strip and totals
 
     private func strip(_ rows: [TimelineModel.Row], fromNS: Int64, toNS: Int64) -> TimelineModel.Strip {
@@ -280,7 +267,7 @@ extension Store {
 
     /// The legend's key for a reason code: every restart reason is one.
     static func reasonKey(_ code: String) -> String {
-        code.hasPrefix("restart_") ? "restart_" : Words.reasonName(code) == nil ? "other" : code
+        Words.reasonName(code) == nil ? "other" : Words.reasonKey(code)
     }
 
     private func totals(
@@ -321,8 +308,4 @@ extension Store {
         f.dateFormat = "HH:mm:ss"
         return f
     }()
-}
-
-extension Date {
-    init(nanoseconds ns: Int64) { self.init(timeIntervalSince1970: Double(ns) / 1e9) }
 }

@@ -118,15 +118,15 @@ extension Store {
         }
     }
 
-    /// `robosled start`, asked first only when `StartNowAlert` says so; `beforeAsking` closes the popover
+    /// `robosled start`, asked first only when `AlertText.startNowAsks` says so; `beforeAsking` closes the popover
     /// for the alert. The row reads "Starting…" until its ticket leaves the queue or its start
     /// request goes unanswered.
     func startNow(_ t: StatusDocument.Ticket, host: String? = nil, beforeAsking: () -> Void = {}) async {
         guard let id = RobosledID(t.id), let doc = document(on: host) else { return }
-        if StartNowAlert.needed(t, mem: doc.mem, watch: doc.watch) {
+        if AlertText.startNowAsks(t, mem: doc.mem, watch: doc.watch) {
             beforeAsking()
-            let alert = StartNowAlert.alert(t, mem: doc.mem, holds: doc.holds, host: host)
-            guard ask(alert.title, alert.message, alert.confirm) else { return }
+            let alert = AlertText.startNow(t, mem: doc.mem, holds: doc.holds, host: host)
+            guard ask(alert) else { return }
         }
         if let host { return await hostReader.act(.start(id), on: host) }
         starting.insert(t.id)
@@ -158,7 +158,7 @@ extension Store {
                 // `reserved` again and says so once.
                 if ask.unshown >= 2, let hold {
                     reserves[name] = nil
-                    failure = ("\(SafeText.display(LabelSplit(hold.label).command)) did not take the reserve of \(Formatting.gib(ask.mib))", now.addingTimeInterval(10))
+                    showFailure("\(LabelSplit.named(hold.label)) did not take the reserve of \(Formatting.gib(ask.mib))")
                 }
             }
         }

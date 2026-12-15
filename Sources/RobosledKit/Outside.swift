@@ -87,7 +87,7 @@ package struct OutsideScan {
         let byPID = Dictionary(procs.map { ($0.pid, $0) }) { a, _ in a }
         let children = Dictionary(grouping: procs, by: \.ppid)
         var jobs = Set<Int32>()
-        var stack = (holds.map(\.pid) + tickets.filter(\.live).compactMap(\.pid)).filter { (2...Int64(Int32.max)).contains($0) }.map { Int32($0) }
+        var stack = (holds.map(\.pid) + tickets.filter(\.live).compactMap(\.pid)).compactMap(userPID)
         while let pid = stack.popLast() {
             guard byPID[pid] != nil, jobs.insert(pid).inserted else { continue }
             stack += children[pid, default: []].map(\.pid)
@@ -225,7 +225,7 @@ package struct OutsideList {
 
         /// "3 more apps, your other processes and system and other users".
         package var parts: String {
-            OutsideList.joined((rows.isEmpty ? [] : ["\(rows.count) more app" + (rows.count == 1 ? "" : "s")])
+            Formatting.list((rows.isEmpty ? [] : ["\(rows.count) more app" + (rows.count == 1 ? "" : "s")])
                 + (yours ? ["your other processes"] : []) + (systemMiB > 0 ? [systemName.lowercased()] : []))
         }
     }
@@ -374,12 +374,7 @@ package struct OutsideList {
             sum += row.ramMiB
         }
         guard !names.isEmpty else { return nil }
-        return Self.joined(names) + (names.count == 1 ? " alone" : " together") + ": at least \(Formatting.gib(sum))"
-    }
-
-    /// "A", "A and B", "A, B and C".
-    static func joined(_ names: [String]) -> String {
-        names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " and " + names.last!
+        return Formatting.list(names) + (names.count == 1 ? " alone" : " together") + ": at least \(Formatting.gib(sum))"
     }
 
     /// When the ticket `head` names needs more than `room_mib` (unclamped): "Next in line, lint,
@@ -390,7 +385,7 @@ package struct OutsideList {
         else { return nil }
         let free = room > 0 ? "\(Formatting.gib(room)) is free" : "nothing is free"
         let short = t.needMiB - room
-        return ("Next in line, \(SafeText.display(LabelSplit(t.label).command)), needs \(Formatting.gib(t.needMiB)); \(free): \(Formatting.gib(short)) short.", short)
+        return ("Next in line, \(LabelSplit.named(t.label)), needs \(Formatting.gib(t.needMiB)); \(free): \(Formatting.gib(short)) short.", short)
     }
 }
 

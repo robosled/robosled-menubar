@@ -160,4 +160,7 @@ func slot(_ timeNS: Int64, resolutionS: Int64) -> Int64 { timeNS / (resolutionS 
 extension Date {
     /// As `time_ns` counts: nanoseconds since the epoch.
     package var nanosecondsSince1970: Int64 { Int64(timeIntervalSince1970 * 1e9) }
+
+    /// The moment `ns` nanoseconds after the epoch.
+    package init(nanoseconds ns: Int64) { self.init(timeIntervalSince1970: Double(ns) / 1e9) }
 }

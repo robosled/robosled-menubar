@@ -9,7 +9,7 @@ struct UpdateLine: View {
 
     var body: some View {
         if updater.hasNews {
-            UpdateOffer(updater: updater)
+            UpdateNews(updater: updater)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
             Divider()
@@ -19,7 +19,7 @@ struct UpdateLine: View {
 
 /// "Update available: robosled 1.1.0, menu bar 0.5.0" and Update; then what the update is doing,
 /// what it did, and the commands to run by hand. In the popover and in Settings.
-private struct UpdateOffer: View {
+private struct UpdateNews: View {
     let updater: Updater
 
     var body: some View {
@@ -81,7 +81,7 @@ struct UpdatesSection: View {
                 if updater.checking { ProgressView().controlSize(.small) }
                 Button("Check now") { Task { await updater.check() } }.disabled(updater.checking)
             }
-            if updater.hasNews { UpdateOffer(updater: updater) }
+            if updater.hasNews { UpdateNews(updater: updater) }
             Text("Asks api.github.com for the latest releases of robosled and this app, with no account.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -93,12 +93,12 @@ struct UpdatesSection: View {
 
 enum UpdateWords {
     /// "robosled 1.1.0, menu bar 0.5.0".
-    static func offers(_ offers: [Offer]) -> String {
+    static func offers(_ offers: [UpdateOffer]) -> String {
         offers.map { "\($0.component.title) \($0.latest)" }.joined(separator: ", ")
     }
 
     /// The last check's result: its error, what is newer, or that both are up to date.
-    static func result(_ record: UpdateRecord, offers: [Offer]) -> String {
+    static func result(_ record: UpdateRecord, offers: [UpdateOffer]) -> String {
         let when = { (d: Date) in d.formatted(date: .abbreviated, time: .shortened) }
         if let error = record.error, let at = record.attempted {
             return "The check on \(when(at)) failed: \(error)"

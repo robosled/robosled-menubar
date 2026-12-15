@@ -1,13 +1,13 @@
 import Foundation
 
 /// The document `robosled status --json` prints, schema 1, as
-/// https://github.com/robosled/robosled/blob/v0.14.0/docs/status-json.md lists it.
+/// https://github.com/robosled/robosled/blob/v1.0.0/docs/status-json.md lists it.
 ///
 /// Only the keys the app reads are decoded; the others are ignored, as unknown keys are. A key the
 /// reference allows to be null or absent is optional, and so is every key robosled 0.8.0 added, so
 /// a 0.7.0 document decodes too; a key added since 0.8.0 is optional or takes its documented
-/// default, so an older robosled's document decodes as it did. The integers of `mem`, the holds and the tickets that feed
-/// arithmetic, and every number of seconds, are clamped by `Clamp`.
+/// default, so an older robosled's document decodes as it did. The integers of `mem`, the holds
+/// and the tickets that feed arithmetic, and every number of seconds, are clamped by `Clamp`.
 package struct StatusDocument: Decodable, Sendable, Equatable {
     package let stateDir: String
     package let formatUnderstood: Bool
@@ -24,6 +24,9 @@ package struct StatusDocument: Decodable, Sendable, Equatable {
     package let head: String?
     /// Pending `robosled start` requests; none when absent.
     package let startRequests: [StartRequest]
+
+    /// The hold the watchdog's next stop round lists first; nil when it names none.
+    package var nextVictim: Hold? { holds.first { !watch.nextVictim.isEmpty && $0.name == watch.nextVictim } }
 
     enum CodingKeys: String, CodingKey {
         case schema
@@ -103,6 +106,11 @@ package struct StatusDocument: Decodable, Sendable, Equatable {
         package let modeSource: String?
         /// When an override ends; 0 for none, or until switched back.
         package let modeUntilNS: Int64
+
+        /// Yellow, red or floor: memory is short.
+        package var isShort: Bool { level == "yellow" || isCritical }
+        /// Red or floor: a stop round can stop a job.
+        package var isCritical: Bool { level == "red" || level == "floor" }
 
         enum CodingKeys: String, CodingKey {
             case level, protecting, reason, learning
@@ -235,9 +243,4 @@ package struct StatusDocument: Decodable, Sendable, Equatable {
     }
 
     package static func decode(_ data: Data) throws -> StatusDocument { try JSONDecoder().decode(StatusDocument.self, from: data) }
-}
-
-extension KeyedDecodingContainer {
-    /// A boolean that is false when absent, as every mark and flag added since 0.8.0 is.
-    func flag(_ key: Key) throws -> Bool { try decodeIfPresent(Bool.self, forKey: key) ?? false }
 }

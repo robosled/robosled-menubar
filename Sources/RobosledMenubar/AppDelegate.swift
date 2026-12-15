@@ -6,11 +6,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = Store(feed: AppDelegate.feed())
     let loginItem = LoginItem()
     private(set) lazy var updater = Updater(
-        fetch: store.feed.fetch, runner: store.feed.runner, defaults: store.feed.keepsChoices ? .standard : nil,
+        fetch: store.feed.fetch, runner: store.feed.runner, defaults: store.feed.defaults,
         installed: { [store] in
             Updater.Installed(robosled: store.binary,
-                              app: (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap { Version($0) })
+                              app: AppDelegate.version.flatMap { Version($0) })
         })
+    /// The bundle's version; nil in a development build.
+    static var version: String? { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
     /// Set by the menu bar label, the one view that lives as long as the app.
     var openTimeline: (() -> Void)?
 

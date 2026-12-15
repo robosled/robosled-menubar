@@ -2,10 +2,6 @@ import Charts
 import RobosledKit
 import SwiftUI
 
-/// Every chart of the window draws over the same stretch, after the gutter: `x` of the model
-/// times the plot's width.
-private func d(_ ns: Int64) -> Date { Date(nanoseconds: ns) }
-
 /// Text in the gutter, right-aligned against the plot.
 private struct Gutter<Content: View>: View {
     @ViewBuilder let content: Content
@@ -22,7 +18,7 @@ private struct Gutter<Content: View>: View {
     }
 }
 
-private struct SectionTitle: View {
+private struct ChartTitle: View {
     let text: String
 
     var body: some View {
@@ -50,7 +46,7 @@ struct TimelineMemory: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            SectionTitle(text: "Memory")
+            ChartTitle(text: "Memory")
             if let chart = memory.chart {
                 HStack(spacing: 0) {
                     YLabels(machineMiB: chart.machineMiB).frame(width: TimelineView.gutter)
@@ -59,17 +55,13 @@ struct TimelineMemory: View {
                 .frame(height: 170)
                 .padding(.trailing, TimelineView.trailing)
                 FlowLayout(spacing: 14) {
-                    Swatch(color: Palette.outside, text: "outside robosled")
-                    ForEach(chart.layers, id: \.label) { Swatch(color: Palette.label($0.color), text: SafeText.display($0.label)) }
+                    ColorSwatch(color: Palette.outside, text: "outside robosled")
+                    ForEach(chart.layers, id: \.label) { ColorSwatch(color: Palette.label($0.color), text: SafeText.display($0.label)) }
                     DashSwatch(text: "reserved by robosled")
                 }
                 .padding(.leading, TimelineView.gutter)
             } else {
                 Text("Memory could not be read").foregroundStyle(.secondary).padding(.leading, TimelineView.gutter)
-            }
-            if let largest = memory.largest {
-                Text(largest).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
-                    .padding(.leading, TimelineView.gutter).padding(.trailing, TimelineView.trailing)
             }
         }
         .padding(.vertical, 10)
@@ -101,20 +93,20 @@ private struct MemoryChart: View {
     var body: some View {
         Chart {
             RectangleMark(
-                xStart: .value("time", d(max(model.nowNS, model.startNS))), xEnd: .value("time", d(model.endNS)),
+                xStart: .value("time", Date(nanoseconds: max(model.nowNS, model.startNS))), xEnd: .value("time", Date(nanoseconds: model.endNS)),
                 yStart: .value("MiB", 0.0), yEnd: .value("MiB", Double(chart.machineMiB)))
                 .foregroundStyle(Color.primary.opacity(model.nowNS < model.endNS ? 0.04 : 0))
             ForEach([0.5, 1.0], id: \.self) { f in
                 RuleMark(y: .value("MiB", Double(chart.machineMiB) * f)).foregroundStyle(Color.primary.opacity(0.08)).lineStyle(StrokeStyle(lineWidth: 0.5))
             }
             ForEach(ticks(model), id: \.self) { t in
-                RuleMark(x: .value("time", d(t))).foregroundStyle(Color.primary.opacity(0.06)).lineStyle(StrokeStyle(lineWidth: 0.5))
+                RuleMark(x: .value("time", Date(nanoseconds: t))).foregroundStyle(Color.primary.opacity(0.06)).lineStyle(StrokeStyle(lineWidth: 0.5))
             }
             ForEach(Array(chart.segments.enumerated()), id: \.offset) { si, segment in
                 ForEach(segment) { p in areas(p, segment: si) }
             }
             if let peak = chart.peak {
-                PointMark(x: .value("time", d(peak.timeNS)), y: .value("MiB", Double(peak.inUseMiB)))
+                PointMark(x: .value("time", Date(nanoseconds: peak.timeNS)), y: .value("MiB", Double(peak.inUseMiB)))
                     .symbolSize(24)
                     .foregroundStyle(Color.primary)
                     .annotation(position: .top, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
@@ -123,15 +115,15 @@ private struct MemoryChart: View {
             }
             if let reserved = chart.reservedNowMiB {
                 ForEach([model.nowNS, model.endNS], id: \.self) { t in
-                    LineMark(x: .value("time", d(t)), y: .value("MiB", Double(reserved)), series: .value("series", "forecast"))
+                    LineMark(x: .value("time", Date(nanoseconds: t)), y: .value("MiB", Double(reserved)), series: .value("series", "forecast"))
                         .foregroundStyle(Color.primary.opacity(0.6)).lineStyle(Self.dashed)
                 }
             }
             if model.nowNS <= model.endNS {
-                RuleMark(x: .value("time", d(model.nowNS))).foregroundStyle(Color.secondary).lineStyle(StrokeStyle(lineWidth: 1))
+                RuleMark(x: .value("time", Date(nanoseconds: model.nowNS))).foregroundStyle(Color.secondary).lineStyle(StrokeStyle(lineWidth: 1))
             }
         }
-        .chartXScale(domain: d(model.startNS)...d(model.endNS))
+        .chartXScale(domain: Date(nanoseconds: model.startNS)...Date(nanoseconds: model.endNS))
         .chartYScale(domain: 0...Double(chart.machineMiB))
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
@@ -141,7 +133,7 @@ private struct MemoryChart: View {
 
     @ChartContentBuilder
     private func areas(_ p: TimelineModel.Point, segment si: Int) -> some ChartContent {
-        let x = PlottableValue.value("time", d(p.timeNS))
+        let x = PlottableValue.value("time", Date(nanoseconds: p.timeNS))
         AreaMark(x: x, yStart: .value("MiB", 0.0), yEnd: .value("MiB", Double(p.outsideMiB)), series: .value("series", "outside \(si)"))
             .foregroundStyle(Palette.outside)
         ForEach(Array(chart.layers.enumerated()), id: \.offset) { li, layer in
@@ -178,7 +170,7 @@ struct TimelineStrip: View {
     }
 
     private func draw(_ context: inout Sketcher, _ size: CGSize) {
-        let px = { (t: Int64) in size.width * min(1, max(0, model.x(t))) }
+        let px = { place(model.x($0), across: size.width) }
         // Each wait hatched where no reason covers it, each reason in its colour, parted by clear gaps.
         let reasons = strip.reasons.map { (CGRect(x: px($0.fromNS), y: 0, width: max(1, px($0.toNS) - px($0.fromNS)), height: size.height), reasonColor(Store.reasonKey($0.reason))) }
         let waits = strip.waits.flatMap { w in Palette.minus(CGRect(x: px(w.fromNS), y: 0, width: px(w.toNS) - px(w.fromNS), height: size.height), reasons.map(\.0)).map { ($0, Color.secondary) } }
@@ -221,7 +213,7 @@ struct TimelineRuns: View {
             }
             FlowLayout(spacing: 14) {
                 HatchSwatch(text: "waiting")
-                Swatch(color: .secondary, text: "running")
+                ColorSwatch(color: .secondary, text: "running")
                 DashSwatch(text: "forecast")
                 Text("\(Image(systemName: "bolt.fill")) stopped by the watchdog")
                 Text("\(Image(systemName: "arrow.clockwise")) its restart")
@@ -260,7 +252,7 @@ private struct RowBar: View {
     }
 
     private func draw(_ context: inout Sketcher, _ size: CGSize) {
-        let px = { (t: Int64) in size.width * min(1, max(0, model.x(t))) }
+        let px = { place(model.x($0), across: size.width) }
         let h = size.height
         nowZone(&context, size, at: model.x(model.nowNS))
         drawRun(&context, row, nowNS: model.nowNS, x: model.x, width: size.width, top: 0, height: h)
@@ -275,11 +267,14 @@ private struct RowBar: View {
     }
 }
 
+/// `x`, 0 to 1 and clamped there, as a distance across `width`.
+func place(_ x: Double, across width: CGFloat) -> CGFloat { width * min(1, max(0, x)) }
+
 /// One run, of the timeline or of the popover's strip, in a band from `top`: hatched while waiting,
 /// solid while running, the forecast dashed. `x` places a time at 0 to 1 of `width`. A forecast end
 /// past the zone runs off its edge, open there; a forecast start past it is not drawn.
 func drawRun(_ c: inout Sketcher, _ row: TimelineModel.Row, nowNS: Int64, x: (Int64) -> Double, width: CGFloat, top: CGFloat, height h: CGFloat) {
-    func px(_ t: Int64) -> CGFloat { width * min(1, max(0, x(t))) }
+    func px(_ t: Int64) -> CGFloat { place(x(t), across: width) }
     let (color, radius, dashed) = (Palette.label(row.color), min(2, h / 4), StrokeStyle(lineWidth: 1, dash: [3, 2]))
     // A run of a second still shows.
     let parts = Palette.parted([row.waitFromNS.map { CGRect(x: px($0), y: top, width: px(row.runFromNS ?? row.toNS) - px($0), height: h) } ?? .zero,
@@ -313,25 +308,7 @@ func nowLine(_ c: inout Sketcher, _ size: CGSize, at x: Double) {
     c.stroke(now, with: .secondary, lineWidth: 1)
 }
 
-/// A reason's colour, always beside its name in the legend: the tone of its row of `Words.reasons`;
-/// grey for a code this app does not know.
-func reasonColor(_ key: String) -> Color { toneColor(Words.reasons.first(where: { $0.key == key })?.tone) }
-
-/// A tone of a reason, a chip or a badge, as a system colour.
-func toneColor(_ tone: ReasonTone?) -> Color {
-    switch tone {
-    case .orange: .orange
-    case .cyan: .cyan
-    case .gray: .gray
-    case .red: .red
-    case .mint: .mint
-    case .green: .green
-    case .brown: .brown
-    case nil: .gray
-    }
-}
-
-private struct Swatch: View {
+private struct ColorSwatch: View {
     let color: Color
     let text: String
 

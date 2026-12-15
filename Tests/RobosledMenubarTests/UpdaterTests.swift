@@ -14,7 +14,7 @@ private final class UpdateRig: Sendable {
     /// While set, a fetch waits for it to clear.
     let held = Mutex(false)
     let sleeps = Mutex<[Duration]>([])
-    let clock = Mutex(Date(timeIntervalSince1970: 1_797_000_000))
+    let clock = TestClock(Date(timeIntervalSince1970: 1_797_000_000))
     let relaunched = Mutex(0)
 
     init(robosled: String = "v1.1.0", menubar: String = "v0.5.0", brewHas: [String: String] = [:],
@@ -72,7 +72,7 @@ private final class UpdateRig: Sendable {
         let binary = await RobosledBinary.probe(robosledAt ?? dir.appending(path: "bin/robosled"), runner: answers)
         return Updater(
             fetch: fetch, runner: .process, defaults: defaults,
-            clock: { self.clock.withLock { $0 } },
+            clock: { self.clock.now },
             sleep: { d in
                 self.sleeps.withLock { $0.append(d) }
                 try await Task.sleep(for: .seconds(3600))
@@ -81,11 +81,6 @@ private final class UpdateRig: Sendable {
             brew: { brewFound ? self.brew : nil }, appPath: appPath,
             relaunch: { self.relaunched.withLock { $0 += 1 } })
     }
-}
-
-/// Waits up to 5 s for `condition`.
-@MainActor private func eventually(_ condition: () -> Bool) async {
-    for _ in 0..<500 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
 }
 
 @MainActor @Suite struct UpdaterTests {
@@ -99,9 +94,9 @@ private final class UpdateRig: Sendable {
             "https://api.github.com/repos/robosled/robosled/releases/latest",
             "https://api.github.com/repos/robosled/robosled-menubar/releases/latest",
         ])
-        #expect(updater.offers == [Offer(.robosled, latest: Version(1, 1, 0)), Offer(.menubar, latest: Version(0, 5, 0))])
+        #expect(updater.offers == [UpdateOffer(.robosled, latest: Version(1, 1, 0)), UpdateOffer(.menubar, latest: Version(0, 5, 0))])
         #expect(UpdateWords.offers(updater.offers) == "robosled 1.1.0, menu bar 0.5.0")
-        #expect(updater.record.error == nil && updater.record.attempted == rig.clock.withLock { $0 })
+        #expect(updater.record.error == nil && updater.record.attempted == rig.clock.now)
     }
 
     // At launch a check is due when the last is a day old; then the loop sleeps a day. Turning
@@ -116,13 +111,13 @@ private final class UpdateRig: Sendable {
         let updater = await rig.updater(defaults: defaults)
         #expect(updater.enabled)
         updater.start()
-        await eventually { rig.sleeps.withLock { !$0.isEmpty } }
+        await waitFor { rig.sleeps.withLock { !$0.isEmpty } }
         #expect(rig.fetched == 2)
         #expect(rig.sleeps.withLock { $0 } == [.seconds(24 * 60 * 60)])
 
         updater.enabled = false
         #expect(defaults.object(forKey: "checksForUpdates") as? Bool == false)
-        rig.clock.withLock { $0 += 2 * 24 * 60 * 60 }
+        rig.clock.advance(2 * 24 * 60 * 60)
         try await Task.sleep(for: .milliseconds(100))
         #expect(rig.fetched == 2)
 
@@ -135,7 +130,7 @@ private final class UpdateRig: Sendable {
         #expect(again.record.attempted != nil)
 
         again.enabled = true
-        await eventually { rig.fetched == 4 }
+        await waitFor { rig.fetched == 4 }
         #expect(rig.fetched == 4)
     }
 
@@ -146,10 +141,10 @@ private final class UpdateRig: Sendable {
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         await rig.updater(defaults: defaults).check()
-        rig.clock.withLock { $0 += 3600 }
+        rig.clock.advance(3600)
         let next = await rig.updater(defaults: defaults)
         next.start()
-        await eventually { rig.sleeps.withLock { !$0.isEmpty } }
+        await waitFor { rig.sleeps.withLock { !$0.isEmpty } }
         #expect(rig.fetched == 2)
         #expect(rig.sleeps.withLock { $0 } == [.seconds(23 * 60 * 60)])
         #expect(next.offers.count == 2)
@@ -165,13 +160,13 @@ private final class UpdateRig: Sendable {
         rig.held.withLock { $0 = true }
         let updater = await rig.updater()
         let now = Task { await updater.check() }
-        await eventually { rig.fetched == 2 }
+        await waitFor { rig.fetched == 2 }
         updater.start()
         try await Task.sleep(for: .milliseconds(100))
         #expect(updater.checking && rig.fetched == 2)
         rig.held.withLock { $0 = false }
         await now.value
-        await eventually { rig.sleeps.withLock { !$0.isEmpty } }
+        await waitFor { rig.sleeps.withLock { !$0.isEmpty } }
         #expect(!updater.checking && rig.fetched == 2)
         #expect(rig.sleeps.withLock { $0 } == [.seconds(24 * 60 * 60)])
     }
@@ -182,10 +177,10 @@ private final class UpdateRig: Sendable {
         rig.held.withLock { $0 = true }
         let updater = await rig.updater()
         updater.start()
-        await eventually { rig.fetched == 2 }
+        await waitFor { rig.fetched == 2 }
         updater.enabled = false
         rig.held.withLock { $0 = false }
-        await eventually { !updater.checking }
+        await waitFor { !updater.checking }
         #expect(updater.record.error == nil && updater.offers.count == 2)
     }
 
@@ -199,11 +194,11 @@ private final class UpdateRig: Sendable {
         let before = (updater.record.found, updater.offers)
 
         rig.answer.withLock { $0["robosled/robosled-menubar"] = .failure(UpdateError("GitHub answered 403")) }
-        rig.clock.withLock { $0 += 25 * 60 * 60 }
+        rig.clock.advance(25 * 60 * 60)
         updater.start()
-        await eventually { rig.sleeps.withLock { !$0.isEmpty } }
+        await waitFor { rig.sleeps.withLock { !$0.isEmpty } }
         #expect(updater.record.error == "GitHub answered 403")
-        #expect(updater.record.attempted == rig.clock.withLock { $0 })
+        #expect(updater.record.attempted == rig.clock.now)
         #expect((updater.record.found, updater.offers) == before)
         #expect(UpdateWords.result(updater.record, offers: updater.offers).hasSuffix("failed: GitHub answered 403"))
         #expect(rig.sleeps.withLock { $0 } == [.seconds(60 * 60)])

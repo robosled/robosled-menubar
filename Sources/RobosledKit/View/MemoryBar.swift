@@ -81,7 +81,7 @@ package struct MemoryBar: Sendable, Equatable {
     /// cut to what free memory has.
     package let shortfallMiB: Int64?
     /// What everything outside robosled leaves, while the reserve is above it: nothing new starts.
-    package let availableMiB: Int64?
+    private let availableMiB: Int64?
 
     /// `dockerMiB`: the VM's footprint (`docker(_:)`), or nil to draw no Docker part.
     package init?(_ doc: StatusDocument, dockerMiB: Int64? = nil) {

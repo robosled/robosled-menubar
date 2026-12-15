@@ -10,7 +10,7 @@ final class FakeRobosled: Sendable {
     private let doc: Mutex<[String: Any]>
     private let answers = Mutex<[String: RunResult]>([:])
     private let recorded = Mutex<[[String]]>([])
-    private let clock = Mutex(Date(timeIntervalSince1970: 1_794_600_000))
+    private let clock = TestClock(Date(timeIntervalSince1970: 1_794_600_000))
     private let telemetry: URL
     /// What `status --json --docker` prints; nil answers as a robosled that does not know it.
     private let docker = Mutex<Data?>(nil)
@@ -45,8 +45,8 @@ final class FakeRobosled: Sendable {
     func answerDocker(_ fixture: String) { docker.withLock { $0 = try! Data(contentsOf: Self.fixtures.appending(path: fixture)) } }
 
     var calls: [[String]] { recorded.withLock { $0 } }
-    var now: Date { clock.withLock { $0 } }
-    func advance(_ s: TimeInterval) { clock.withLock { $0 += s } }
+    var now: Date { clock.now }
+    func advance(_ s: TimeInterval) { clock.advance(s) }
 
     /// `table` and `apps`: made-up ones for the outside list; by default the feed's, which list nothing.
     @MainActor func store(table: (any ProcessTable)? = nil, apps: @escaping @Sendable () -> [any RunningApp] = { [] }) -> Store {
@@ -67,7 +67,7 @@ final class FakeRobosled: Sendable {
         var feed = Feed(find: { _ in URL(filePath: "/bin/sh") }, runner: runner, stateDir: telemetry, clock: { self.now })
         if let table { (feed.processTable, feed.apps) = (table, apps) }
         let store = Store(feed: feed)
-        store.ask = { _, _, _ in Issue.record("nothing asks here"); return false }
+        store.ask = { _ in Issue.record("nothing asks here"); return false }
         return store
     }
 }

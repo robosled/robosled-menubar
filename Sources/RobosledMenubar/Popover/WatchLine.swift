@@ -25,13 +25,13 @@ struct WatchAsk: Equatable {
 extension Store {
     func watchLine(_ doc: StatusDocument, _ remote: Remote? = nil) -> WatchLine {
         let w = doc.watch
-        let victim = doc.holds.first { !w.nextVictim.isEmpty && $0.name == w.nextVictim }
-        let named = victim.map { SafeText.display(LabelSplit($0.label).command) + " (\(Formatting.gib($0.needMiB)))" }
+        let victim = doc.nextVictim
+        let named = victim.map { LabelSplit.named($0.label) + " (\(Formatting.gib($0.needMiB)))" }
         let (title, text): (String, String)
         if w.mode == "observe" {
-            let now = ["red", "floor"].contains(w.level) ? victim.map { " It would stop \(SafeText.display(LabelSplit($0.label).command)) now." } ?? "" : ""
+            let now = w.isCritical ? victim.map { " It would stop \(LabelSplit.named($0.label)) now." } ?? "" : ""
             let source = w.modeSource == "config" ? " (set in config.toml)"
-                : w.modeSource == "override" ? " (switched by hand\(w.modeUntilNS > 0 ? " until " + Date(timeIntervalSince1970: Double(w.modeUntilNS) / 1e9).formatted(date: .omitted, time: .shortened) : ""))" : ""
+                : w.modeSource == "override" ? " (switched by hand\(w.modeUntilNS > 0 ? " until " + Date(nanoseconds: w.modeUntilNS).formatted(date: .omitted, time: .shortened) : ""))" : ""
             (title, text) = ("Watching only.", "It logs what it would stop and stops nothing." + now + source)
         } else if w.protecting {
             (title, text) = ("Protecting.", named.map { "Next to stop if memory runs out: \($0)." } ?? "It stops a job if memory runs out.")
@@ -55,17 +55,17 @@ extension Store {
     /// disabled until the reading after the call; a failure is said under the lists.
     func setWatch(enforce: Bool, host: String? = nil, beforeAsking: () -> Void = {}) async {
         guard let doc = document(on: host), host != nil || watchAsked == nil else { return }
-        let victim = doc.holds.first { !doc.watch.nextVictim.isEmpty && $0.name == doc.watch.nextVictim }
-        let question: (String, String, String)? = if !enforce {
-            ("Stop protecting \(host.map(SafeText.display) ?? "the Mac")?", "robosled keeps watching and logs what it would stop, but stops nothing, so memory may run out.", "Watch only")
-        } else if ["red", "floor"].contains(doc.watch.level), let victim {
-            ("Allow stopping now\(AlertText.on(host))?", "Memory is very tight: \(SafeText.display(LabelSplit(victim.label).command)) may be stopped at the watchdog's next round.", "Allow")
+        let victim = doc.nextVictim
+        let question: AlertText.Alert? = if !enforce {
+            .init(title: "Stop protecting \(host.map(SafeText.display) ?? "the Mac")?", message: "robosled keeps watching and logs what it would stop, but stops nothing, so memory may run out.", confirm: "Watch only")
+        } else if doc.watch.isCritical, let victim {
+            .init(title: "Allow stopping now\(AlertText.on(host))?", message: "Memory is very tight: \(LabelSplit.named(victim.label)) may be stopped at the watchdog's next round.", confirm: "Allow")
         } else {
             nil
         }
-        if let (title, message, confirm) = question {
+        if let question {
             beforeAsking()
-            guard ask(title, message, confirm) else { return }
+            guard ask(question) else { return }
         }
         if let host { return await hostReader.act(.watch(enforce: enforce), on: host) }
         watchAsked = WatchAsk(enforce: enforce)

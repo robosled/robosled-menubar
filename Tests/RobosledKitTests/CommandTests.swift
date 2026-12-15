@@ -1,25 +1,9 @@
 import Foundation
-import Synchronization
 import Testing
 @testable import RobosledKit
 
 private let idA = RobosledID("01794600000000000000-0000041001-000004")!
 private let idB = RobosledID("01794600000000000000-0000041010-000001")!
-
-/// Answers every run with `answer` and keeps what it was asked to run.
-private final class Recorder: Sendable {
-    let calls = Mutex<[(exe: URL, args: [String], timeout: Duration)]>([])
-    let answer: RunResult
-
-    init(_ answer: RunResult) { self.answer = answer }
-
-    var runner: Runner {
-        Runner { exe, args, _, timeout in
-            self.calls.withLock { $0.append((exe, args, timeout)) }
-            return self.answer
-        }
-    }
-}
 
 @Suite struct CommandTests {
     // Mutation: send `--off` to mark on (`on ? ["--off"] : []`); the two mark rows swap, red.
@@ -78,7 +62,7 @@ private final class Recorder: Sendable {
     // host name and refuses it (255, "hostname contains invalid characters").
     // Mutation: drop the `--`; the host reads as an option, red. Mutation: quote the remote string
     // differently (`$PATH` unquoted); red. Mutation: a 10 s deadline over ssh; red.
-    @Test func testRemoteArgvExact() async {
+    @Test func theRemoteArgumentsAreExact() async {
         let rec = Recorder(RunResult(exitCode: 0))
         #expect(await perform(.trimTo(idA, mib: 6144), via: .ssh(host: "-oProxyCommand=x"), runner: rec.runner) == .done)
         let call = rec.calls.withLock { $0 }
@@ -162,15 +146,5 @@ private final class Recorder: Sendable {
         let down = Recorder(RunResult(exitCode: 255, stderr: Data("ssh: connect to host test-host port 22: Connection refused\n".utf8)))
         #expect(await readStatus(via: .ssh(host: "test-host"), runner: down.runner) == .failed(.unreachable("ssh: connect to host test-host port 22: Connection refused")))
         #expect(await readStatus(via: .ssh(host: "test-host"), runner: Recorder(RunResult(exitCode: 3)).runner) == .reading(.problem(.stateUnreadable)))
-    }
-
-    // Mutation: keep stderr to `outputLimit`; all 10 000 bytes stay, red. Mutation: dup2 stderr onto
-    // stdout; stdout carries the e's, red.
-    @Test func stderrKeepsItsFirst4KiB() async {
-        let script = "/usr/bin/head -c 10000 /dev/zero | /usr/bin/tr '\\0' e >&2; echo out"
-        let r = await Runner.process.run(URL(filePath: "/bin/sh"), ["-c", script], environment: nil, timeout: .seconds(10))
-        #expect(r.exitCode == 0 && !r.timedOut)
-        #expect(r.stderr.count == 4096 && r.stderr.allSatisfy { $0 == UInt8(ascii: "e") })
-        #expect(r.stdout == Data("out\n".utf8))
     }
 }

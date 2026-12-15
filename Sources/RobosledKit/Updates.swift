@@ -47,7 +47,7 @@ package enum Releases {
 }
 
 /// An update to offer: a release newer than the one in use.
-package struct Offer: Sendable, Equatable {
+package struct UpdateOffer: Sendable, Equatable {
     package let component: Component
     package let latest: Version
 
@@ -55,10 +55,10 @@ package struct Offer: Sendable, Equatable {
 
     /// One offer per component whose latest release is newer than the one in use. Nothing is
     /// offered for a component not found or a development build: there is nothing to compare.
-    package static func offers(latest: [Component: Version], installed: [Component: Version]) -> [Offer] {
+    package static func offers(latest: [Component: Version], installed: [Component: Version]) -> [UpdateOffer] {
         Component.allCases.compactMap { c in
             guard let have = installed[c], !have.isDevelopment, let new = latest[c], new > have else { return nil }
-            return Offer(c, latest: new)
+            return UpdateOffer(c, latest: new)
         }
     }
 }
@@ -122,10 +122,10 @@ package struct Fetch: Sendable {
 
 package enum Brew {
     /// The places Homebrew puts `brew`, Apple silicon first.
-    package static let candidates = [URL(filePath: "/opt/homebrew/bin/brew"), URL(filePath: "/usr/local/bin/brew")]
+    private static let candidates = [URL(filePath: "/opt/homebrew/bin/brew"), URL(filePath: "/usr/local/bin/brew")]
 
     /// The first candidate that is an executable file.
-    package static func find(_ candidates: [URL] = candidates) -> URL? { candidates.first(where: Locate.isExecutableFile) }
+    package static func find() -> URL? { candidates.first(where: Locate.isExecutableFile) }
 
     /// The prefix a `brew` at `<prefix>/bin/brew` installs under.
     package static func prefix(_ brew: URL) -> String { brew.deletingLastPathComponent().deletingLastPathComponent().path }
@@ -149,10 +149,10 @@ package enum Brew {
     /// The command to run in Terminal for a component not installed with Homebrew: the README's
     /// `install.sh` line for a `robosled` in `~/.local/bin`, the tap's otherwise. Shown, never run.
     package static func manual(_ c: Component, robosledAt: URL?, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String {
-        let local = home.appending(path: ".local/bin", directoryHint: .isDirectory).path
+        let local = Locate.localBin(home).path
         if c == .robosled, let path = robosledAt?.deletingLastPathComponent().path, path == local || path + "/" == local {
             return "curl -fsSL https://raw.githubusercontent.com/robosled/robosled/main/install.sh | sh"
         }
-        return c == .robosled ? "brew install robosled/tap/robosled" : "brew install --cask robosled/tap/robosled-menubar"
+        return "brew install " + (c == .robosled ? "" : "--cask ") + c.tapName
     }
 }

@@ -148,22 +148,22 @@ private func check(_ change: [String: Any] = [:]) throws -> StatusDocument.Hold 
     @Test func theAlertShowsOnlyWhenItDoesNotFitOrMemoryIsNotGreen() throws {
         let doc = try busy()
         let t = doc.tickets[0]
-        let level = { (l: String) in try busy { raw in var w = raw["watch"] as! [String: Any]; w["level"] = l; raw["watch"] = w }.watch }
-        #expect(!StartNowAlert.needed(t, mem: doc.mem, watch: doc.watch))
-        #expect(!StartNowAlert.needed(try busy(tickets: [0: ["need_mib": 4690]]).tickets[0], mem: doc.mem, watch: doc.watch))
-        #expect(StartNowAlert.needed(try busy(tickets: [0: ["need_mib": 4691]]).tickets[0], mem: doc.mem, watch: doc.watch))
-        #expect(StartNowAlert.needed(t, mem: doc.mem, watch: try level("yellow")))
-        #expect(StartNowAlert.needed(t, mem: doc.mem, watch: try level("")))
-        #expect(StartNowAlert.needed(t, mem: nil, watch: doc.watch))
+        let level = { (l: String) in try busy { $0.set("watch", "level", to: l) }.watch }
+        #expect(!AlertText.startNowAsks(t, mem: doc.mem, watch: doc.watch))
+        #expect(!AlertText.startNowAsks(try busy(tickets: [0: ["need_mib": 4690]]).tickets[0], mem: doc.mem, watch: doc.watch))
+        #expect(AlertText.startNowAsks(try busy(tickets: [0: ["need_mib": 4691]]).tickets[0], mem: doc.mem, watch: doc.watch))
+        #expect(AlertText.startNowAsks(t, mem: doc.mem, watch: try level("yellow")))
+        #expect(AlertText.startNowAsks(t, mem: doc.mem, watch: try level("")))
+        #expect(AlertText.startNowAsks(t, mem: nil, watch: doc.watch))
     }
 
     // Mutation: drop the quiet sentence; red.
     @Test func theAlertsWords() throws {
         let doc = try busy()
-        let a = StartNowAlert.alert(doc.tickets[0], mem: doc.mem, holds: doc.holds)
+        let a = AlertText.startNow(doc.tickets[0], mem: doc.mem, holds: doc.holds)
         #expect(a.title == "Start lint now?" && a.confirm == "Start now")
         #expect(a.message == "It needs 3.0 GiB and 4.6 GiB is free. It starts whatever the room, reserves its full need, and other jobs "
             + "wait until memory frees; the watchdog may stop it like any job. A quiet window of test is open: this job starts beside it.")
-        #expect(!StartNowAlert.alert(doc.tickets[0], mem: doc.mem, holds: []).message.contains("quiet"))
+        #expect(!AlertText.startNow(doc.tickets[0], mem: doc.mem, holds: []).message.contains("quiet"))
     }
 }

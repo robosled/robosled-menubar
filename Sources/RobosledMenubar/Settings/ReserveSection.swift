@@ -2,7 +2,7 @@ import RobosledKit
 import SwiftUI
 
 /// The share of this Mac's memory robosled keeps free for the person, as `status` reads it.
-enum Reserve {
+enum CustomReserve {
     /// How to change the custom reserve, under the pointer on its legend item and its part.
     static let tip = "Kept free for you, never used by robosled. Set it in Settings › Keep free for you."
     struct Hint: Equatable {
@@ -71,12 +71,12 @@ struct ReserveSection: View {
         if let read = store.reservePct {
             let (mem, pct) = (store.document?.mem, store.reserveAsked ?? read)
             Section {
-                LabeledContent("Keep free for you") { Text(Reserve.value(pct, machineMiB: mem?.machineMiB)).monospacedDigit() }
+                LabeledContent("Keep free for you") { Text(CustomReserve.value(pct, machineMiB: mem?.machineMiB)).monospacedDigit() }
                 Slider(value: Binding(get: { Double(pct) }, set: { store.askReserve(Int($0.rounded())) }), in: 0...100) { Text("Keep free for you") }
                     .labelsHidden()
                 VStack(alignment: .leading, spacing: 8) {
                     Text("robosled leaves this share of the Mac's memory to you and starts its commands only in the rest.")
-                    if let hint = Reserve.hint(mem, pct: pct) {
+                    if let hint = CustomReserve.hint(mem, pct: pct) {
                         Text("\(Text((try? AttributedString(markdown: hint.facts)) ?? AttributedString(hint.facts)))\(Text(hint.limit).foregroundStyle(hint.over ? .red : .secondary))")
                     }
                 }

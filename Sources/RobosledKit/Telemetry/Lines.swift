@@ -1,7 +1,7 @@
 import Foundation
 
 // The telemetry lines the app reads, as
-// https://github.com/robosled/robosled/blob/v0.8.0/docs/telemetry.md defines them: a line of a
+// https://github.com/robosled/robosled/blob/v1.0.0/docs/telemetry.md defines them: a line of a
 // schema `v` other than 1 is skipped, an unknown key is ignored, a line that does not parse is nil.
 
 /// A line of a JSON-lines log: nil when it does not parse.
@@ -132,41 +132,6 @@ package struct EventLine: JSONLine, Sendable, Equatable {
     }
 }
 
-/// The machine-wide `memory` line of `events.jsonl`: the largest processes, by name.
-package struct MemoryLine: JSONLine, Sendable, Equatable {
-    package let timeNS: Int64
-    package let top: [Process]
-    /// The largest of the Docker VM's processes; nil when none runs, or when it does not decode,
-    /// which costs the line nothing.
-    package let vm: Process?
-
-    package struct Process: Decodable, Sendable, Equatable {
-        package let name: String
-        package let footprintMiB: Int64
-
-        enum CodingKeys: String, CodingKey {
-            case name
-            case footprintMiB = "footprint_mib"
-        }
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case v, e, top, vm
-        case timeNS = "time_ns"
-    }
-
-    package init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        try c.checkSchema(.v)
-        guard try c.decode(String.self, forKey: .e) == "memory" else {
-            throw DecodingError.dataCorruptedError(forKey: .e, in: c, debugDescription: "not a memory line")
-        }
-        timeNS = try c.decode(.timeNS, in: Clamp.time)
-        top = try c.decodeIfPresent([Process].self, forKey: .top) ?? []
-        vm = (try? c.decodeIfPresent(Process.self, forKey: .vm)) ?? nil
-    }
-}
-
 extension SampleLine {
     package init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -222,51 +187,5 @@ extension EventLine.Waiting {
         self.init(
             reason: try c.decode(String.self, forKey: .reason), noPass: try c.decodeIfPresent(String.self, forKey: .noPass),
             ahead: try c.decodeIfPresent(String.self, forKey: .ahead), roomMiB: try c.decodeIfPresent(.roomMiB, in: Clamp.signed))
-    }
-}
-
-extension MemoryLine.Process {
-    package init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        (name, footprintMiB) = (try c.decode(String.self, forKey: .name), try c.decode(.footprintMiB, in: Clamp.amount))
-    }
-}
-
-/// The ranges every integer read from the state directory, and every integer of `status` that
-/// feeds arithmetic, is clamped into as it is decoded: no sum or difference the kit takes of them
-/// can overflow. Seconds given as numbers are clamped by `seconds`.
-enum Clamp {
-    /// Sizes in MiB or KiB, counts and whole seconds.
-    static let amount: ClosedRange<Int64> = 0...(1 << 40)
-    /// A room or a headroom, which can be below 0, and an exit status.
-    static let signed: ClosedRange<Int64> = -(1 << 40)...(1 << 40)
-    /// Nanoseconds since the epoch, to the year 2116.
-    static let time: ClosedRange<Int64> = 0...(1 << 62)
-
-    /// Seconds in `0...(1 << 40)`, finite; a NaN is 0.
-    static func seconds(_ s: Double) -> Double { s.isNaN ? 0 : min(max(s, 0), Double(amount.upperBound)) }
-}
-
-extension KeyedDecodingContainer {
-    func decode(_ key: Key, in range: ClosedRange<Int64>) throws -> Int64 {
-        min(max(try decode(Int64.self, forKey: key), range.lowerBound), range.upperBound)
-    }
-
-    func decodeIfPresent(_ key: Key, in range: ClosedRange<Int64>) throws -> Int64? {
-        try decodeIfPresent(Int64.self, forKey: key).map { min(max($0, range.lowerBound), range.upperBound) }
-    }
-
-    func decodeSeconds(_ key: Key) throws -> Double { Clamp.seconds(try decode(Double.self, forKey: key)) }
-}
-
-/// Thrown for a document or line of a schema other than 1: its keys may mean something else.
-struct OtherSchema: Error {
-    let schema: Int64
-}
-
-extension KeyedDecodingContainer {
-    func checkSchema(_ key: Key) throws {
-        let schema = try decode(Int64.self, forKey: key)
-        guard schema == 1 else { throw OtherSchema(schema: schema) }
     }
 }

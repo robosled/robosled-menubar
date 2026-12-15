@@ -41,7 +41,7 @@ import Testing
         let fake = FakeRobosled()
         let store = fake.store()
         var asked: [String] = []
-        store.ask = { title, _, _ in asked.append(title); return false }
+        store.ask = { asked.append($0.title); return false }
         await store.readOnce()
         await store.setWatch(enforce: false)
         #expect(asked == ["Stop protecting the Mac?"] && fake.calls.isEmpty && !store.live!.watch.switching)

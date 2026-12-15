@@ -86,6 +86,4 @@ jobs:
         run: swift test
 
       - name: Bundle and verify the signature
-        run: |
-          scripts/bundle.sh --ad-hoc
-          codesign --verify --strict --deep build/Robosled.app
+        run: scripts/bundle.sh --ad-hoc

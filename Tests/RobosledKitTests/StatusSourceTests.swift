@@ -235,7 +235,7 @@ private func waitUntil(_ limit: Duration = .seconds(5), _ done: () -> Bool) asyn
         #expect(fake.stats.withLock { $0.runs } == 1)
     }
 
-    // Mutation: keep the version by path alone (drop `k.identity == id`); the robosled replaced at the same
+    // Mutation: keep the version by path alone (drop `k.stamp == stamp`); the robosled replaced at the same
     // path keeps 0.8.0, red. Mutation: read the version on every poll (no `known`); `version` runs
     // once per poll, red.
     @Test func theVersionIsReadAgainOnlyWhenTheFileChanges() async throws {
@@ -255,7 +255,7 @@ private func waitUntil(_ limit: Duration = .seconds(5), _ done: () -> Bool) asyn
         #expect(fake.version.withLock { $0.runs } == 2)
     }
 
-    // Mutation: probe a file that cannot be read (`Self.identity(url) ?? []`); the fake answers its
+    // Mutation: probe a file that cannot be read (go on when `FileStamp(url)` is nil); the fake answers its
     // `version`, and a robosled that is not there is found, red.
     @Test func aFileThatCannotBeReadIsNoRobosled() async {
         let fake = Scripted([RunResult(exitCode: 0, stdout: Data())])
@@ -263,9 +263,9 @@ private func waitUntil(_ limit: Duration = .seconds(5), _ done: () -> Bool) asyn
         #expect(fake.version.withLock { $0.runs } == 0)
     }
 
-    // Mutation: leave the modification time out of `identity`; the file rewritten at its own size
+    // Mutation: leave the modification time out of `FileStamp`; the file rewritten at its own size
     // keeps 0.8.0, red. Mutation: leave the size out; the file rewritten under its old time keeps
-    // 0.8.1, red. Mutation: compare path and version alone in `located` (identity out of the
+    // 0.8.1, red. Mutation: compare path and version alone in `located` (the stamp out of the
     // binary's equality); the file rewritten with the same version logs nothing, red.
     @Test func aRobosledOverwrittenInPlaceIsReadAgainAndLoggedAsChanged() async throws {
         let dir = try temporaryDirectory()

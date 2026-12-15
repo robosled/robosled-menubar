@@ -12,7 +12,6 @@ package struct Runs: Sendable {
         package let key: Key
         package var label: String
         /// From the `enqueue` line.
-        package var ticket: String?
         package var typicalS: Int64?
         package var realMemory = false
         package var needMiB: Int64?
@@ -77,7 +76,7 @@ package struct Runs: Sendable {
         (a.label, a.lastNS) = (e.label, max(a.lastNS, e.timeNS))
         switch e.kind {
         case .enqueue(let q):
-            (a.ticket, a.typicalS, a.realMemory, a.needMiB) = (q.ticket, q.typicalS, q.realMemory, q.needMiB)
+            (a.typicalS, a.realMemory, a.needMiB) = (q.typicalS, q.realMemory, q.needMiB)
             a.arrivalNS = e.timeNS
             byTicket[q.ticket] = key
         case .waiting(let w):
@@ -104,7 +103,7 @@ package struct Runs: Sendable {
 
     /// Drops the attempts that ended before `date`, and their tickets. One with no end, killed or
     /// lost, or a pass-through, which writes no `ended` when killed with its parent's group
-    /// (https://github.com/robosled/robosled/blob/v0.8.0/docs/telemetry.md), goes once its last line
+    /// (https://github.com/robosled/robosled/blob/v1.0.0/docs/telemetry.md), goes once its last line
     /// is older and `live` has not listed its ticket, hold or parent for a minute of `date`: robosled
     /// releases a hold before it appends `ended`. With no `live`, it stays.
     package mutating func prune(endedBefore date: Date, live: StatusDocument?) {

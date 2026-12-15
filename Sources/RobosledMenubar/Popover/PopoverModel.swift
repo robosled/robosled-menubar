@@ -58,8 +58,7 @@ struct MemoryModel {
         case compressed
     }
 
-    struct Segment: Identifiable {
-        let id: Int
+    struct Segment {
         let kind: Kind
         let fraction: Double
         /// The hold's index in the running list, for the split bar's parts.
@@ -132,8 +131,8 @@ struct MemoryModel {
             }
                 + [(kind, z.restMiB, nil, nil)]
         }
-        return parts.enumerated().map { i, p in
-            Segment(id: i, kind: p.kind, fraction: Double(p.mib) / Double(max(1, machine)), hold: p.hold, hover: p.hover)
+        return parts.map { p in
+            Segment(kind: p.kind, fraction: Double(p.mib) / Double(max(1, machine)), hold: p.hold, hover: p.hover)
         }
     }
 
@@ -153,16 +152,16 @@ struct MemoryModel {
         for s in segments {
             guard let b = block(s.kind) else {
                 let rest = s.kind == .docker ? dockerZoned : s.kind == .outside && outsideZoned
-                out.append(rest ? Segment(id: 0, kind: .zone(docker: s.kind == .docker, index: Palette.otherIndex), fraction: s.fraction, hover: s.hover) : s)
+                out.append(rest ? Segment(kind: .zone(docker: s.kind == .docker, index: Palette.otherIndex), fraction: s.fraction, hover: s.hover) : s)
                 continue
             }
             if let last = out.last, last.kind == b {
-                out[out.count - 1] = Segment(id: 0, kind: b, fraction: last.fraction + s.fraction, hover: s.kind == b ? s.hover : last.hover)
+                out[out.count - 1] = Segment(kind: b, fraction: last.fraction + s.fraction, hover: s.kind == b ? s.hover : last.hover)
             } else {
-                out.append(Segment(id: 0, kind: b, fraction: s.fraction, hover: s.kind == b ? s.hover : nil))
+                out.append(Segment(kind: b, fraction: s.fraction, hover: s.kind == b ? s.hover : nil))
             }
         }
-        return out.enumerated().map { i, s in Segment(id: i, kind: s.kind, fraction: s.fraction, hold: s.hold, hover: s.hover) }
+        return out
     }
 }
 
@@ -231,7 +230,7 @@ struct WaitingRow: Identifiable {
     static func chip(_ w: EventLine.Waiting?, needMiB: Int64, realMemory: Bool, ageS: Int64, quiet: String?) -> (text: String, tone: ReasonTone?)? {
         if let quiet { return (quiet, .mint) }
         guard let w else { return nil }
-        let tone = Words.reasons.first { $0.key == (w.reason.hasPrefix("restart_") ? "restart_" : w.reason) }?.tone
+        let tone = Words.reasonTone(w.reason)
         return (Words.reason(w, needMiB: needMiB, realMemory: realMemory, ageS: ageS) ?? SafeText.display(w.reason), tone)
     }
 }
@@ -355,7 +354,7 @@ extension Store {
             }
             return .init(kind: kind, text: item.text)
         }
-        (m.shortfall, m.swap, m.reserve) = (bar.shortfall, outside?.swapLine, Reserve.line(mem))
+        (m.shortfall, m.swap, m.reserve) = (bar.shortfall, outside?.swapLine, CustomReserve.line(mem))
         (m.outsideMiB, m.next) = (bar.segments.first { $0.kind == .outside }?.mib ?? 0, OutsideList.next(doc))
         // Every part says what it is under the pointer: a zone its own text, the others their legend
         // item's, a job's part on the split bar its row's.
@@ -374,7 +373,7 @@ extension Store {
             return s
         }
         (m.segments, m.byJob) = (m.segments.map(named), m.byJob.map(named))
-        if m.segments.contains(where: { $0.kind == .reserve && $0.fraction > 0 }) { m.legend.insert(.init(kind: .reserve, text: reserve, help: mem.reservePct.map { _ in Reserve.tip }), at: m.legend.firstIndex { $0.kind == .room } ?? m.legend.endIndex) }
+        if m.segments.contains(where: { $0.kind == .reserve && $0.fraction > 0 }) { m.legend.insert(.init(kind: .reserve, text: reserve, help: mem.reservePct.map { _ in CustomReserve.tip }), at: m.legend.firstIndex { $0.kind == .room } ?? m.legend.endIndex) }
         // The compressor's item, after outside's: it is part of it.
         if let text = outside?.compressedLegend(outsideMiB: m.outsideMiB), let i = m.legend.firstIndex(where: { $0.kind == .outside }) {
             m.legend.insert(.init(kind: .compressed, text: text), at: i + 1)

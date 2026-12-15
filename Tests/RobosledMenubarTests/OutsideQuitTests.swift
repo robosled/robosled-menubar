@@ -47,7 +47,7 @@ private final class Reads: Sendable {
         #expect(row.quits)
         fake.edit("holds", 0, ["pid": 501])
         await store.readOnce()
-        store.ask = { _, _, _ in true }
+        store.ask = { _ in true }
         store.askToQuit(row)
         #expect(app.terminated == 0)
         #expect(store.failure?.text == "Code Editor now runs a robosled job: it was not quit.")
@@ -69,7 +69,7 @@ private final class Reads: Sendable {
         let store = fake.store(table: table, apps: { reads.see(); return [app] })
         await store.readOnce()
         store.setVisible(.popover, true)
-        for _ in 0..<400 where store.outside == nil { try await Task.sleep(for: .milliseconds(5)) }
+        await waitFor { store.outside != nil }
         #expect(reads.onMain.withLock { $0 } == [false, false])
         guard case .live(let live) = store.popover.body else { Issue.record("no live body"); return }
         let kinds: [MemoryModel.Kind] = [.zone(docker: false, index: 0), .zone(docker: false, index: Palette.otherIndex), .outside]

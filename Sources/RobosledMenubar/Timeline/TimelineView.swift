@@ -158,7 +158,7 @@ private struct RecordOff: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(looksOff ? "robosled's local record looks off" : "Nothing was recorded in this range").font(.headline)
-            Text((looksOff ? "Memory over time, why commands waited and the largest processes come from it."
+            Text((looksOff ? "Memory over time and why commands waited come from it."
                   : "robosled records memory and why commands wait only while a command runs, and only with its local record on.")
                 + " These two lines in \(SafeText.display(configFile)) turn it on:")
                 .foregroundStyle(.secondary)

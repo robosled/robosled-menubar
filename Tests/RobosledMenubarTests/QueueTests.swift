@@ -65,7 +65,7 @@ import Testing
         fake.edit { raw in var w = raw["watch"] as! [String: Any]; w["level"] = "yellow"; raw["watch"] = w }
         let store = fake.store()
         var asked: [String] = []
-        store.ask = { title, message, _ in asked.append(title + " " + message); return false }
+        store.ask = { asked.append($0.title + " " + $0.message); return false }
         await store.readOnce()
         await store.startNow(store.live!.waiting[0].ticket)
         #expect(asked.count == 1 && asked[0].contains("A quiet window of test is open"))

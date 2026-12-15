@@ -3,8 +3,9 @@ import RobosledKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// This app's version and its update checks, the robosled in use and another to choose, a state
-/// directory for development, and launch at login as the system has it.
+/// The memory kept free for the person, this app's version and its update checks, the robosled in
+/// use and another to choose, a state directory for development, the other machines to watch, and
+/// launch at login as the system has it.
 struct SettingsView: View {
     let store: Store
     let loginItem: LoginItem
@@ -34,7 +35,7 @@ struct SettingsView: View {
 private struct AppSection: View {
     var body: some View {
         Section("robosled-menubar") {
-            LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development build")
+            LabeledContent("Version", value: AppDelegate.version ?? "development build")
         }
     }
 }

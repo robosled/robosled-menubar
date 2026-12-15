@@ -67,11 +67,11 @@ final class Updater {
     }
 
     /// What is newer than what is installed, by the last successful check.
-    var offers: [Offer] {
+    var offers: [UpdateOffer] {
         let now = installed()
         var have: [Component: Version] = [:]
         (have[.robosled], have[.menubar]) = (now.robosled?.version, now.app)
-        return Offer.offers(latest: record.latest, installed: have)
+        return UpdateOffer.offers(latest: record.latest, installed: have)
     }
 
     /// Whether there is an offer, or Update has something to say.

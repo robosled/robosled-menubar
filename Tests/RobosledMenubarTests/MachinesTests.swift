@@ -9,7 +9,7 @@ import Testing
 final class Rig: Sendable {
     let dir: URL
     private let vars: Mutex<[String: String]>
-    private let clock = Mutex(Date(timeIntervalSince1970: 1_794_600_000))
+    private let clock = TestClock(Date(timeIntervalSince1970: 1_794_600_000))
     /// Each run's deadline instead of the app's, when set.
     let deadline = Mutex<Duration?>(nil)
 
@@ -59,22 +59,17 @@ final class Rig: Sendable {
         ((try? String(contentsOf: dir.appending(path: file), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
     }
 
-    var now: Date { clock.withLock { $0 } }
-    func advance(_ s: TimeInterval) { clock.withLock { $0 += s } }
+    var now: Date { clock.now }
+    func advance(_ s: TimeInterval) { clock.advance(s) }
 
     @MainActor func store(hosts: [String] = ["test-host"]) -> Store {
         var feed = Feed(find: { _ in nil }, runner: runner, clock: { self.now })
         feed.ssh = ssh
         let store = Store(feed: feed)
         store.hostNames = hosts
-        store.ask = { _, _, _ in Issue.record("nothing asks here"); return false }
+        store.ask = { _ in Issue.record("nothing asks here"); return false }
         return store
     }
-}
-
-@MainActor func waitFor(_ what: String, _ done: () -> Bool) async {
-    for _ in 0..<400 where !done() { try? await Task.sleep(for: .milliseconds(25)) }
-    #expect(done(), "\(what)")
 }
 
 private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled"#
@@ -241,7 +236,7 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
         let rig = try Rig()
         let (store, doc) = await read(rig)
         var asked: [String] = []
-        store.ask = { title, _, _ in asked.append(title); return true }
+        store.ask = { asked.append($0.title); return true }
         let t = doc.tickets[0]
         store.askToCancel(t, host: "test-host")
         await waitFor("the cancel") { !rig.robosledCalls.isEmpty }

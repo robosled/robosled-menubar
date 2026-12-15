@@ -1,7 +1,7 @@
 import Foundation
 
 /// One line of `log/runs.jsonl`, one attempt, as
-/// https://github.com/robosled/robosled/blob/v0.8.0/PROTOCOL.md#20-run-log defines it: the source
+/// https://github.com/robosled/robosled/blob/v1.0.0/PROTOCOL.md#20-run-log defines it: the source
 /// of finished runs while the telemetry record looks off. An absent optional key is unknown.
 package struct RunLogLine: JSONLine, Sendable, Equatable {
     package let timeNS: Int64
