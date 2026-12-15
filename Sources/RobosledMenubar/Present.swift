@@ -194,7 +194,7 @@ enum Present {
         host.sizingOptions = .preferredContentSize
         host.sceneBridgingOptions = [.toolbars]
         let window = NSWindow(contentViewController: host)
-        window.styleMask = kind == "timeline" ? [.titled, .closable, .resizable] : [.titled, .closable]
+        window.styleMask = ["timeline", "settings"].contains(kind) ? [.titled, .closable, .resizable] : [.titled, .closable]
         window.title = "\(kind) · \(name)"
         window.isReleasedWhenClosed = false
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
