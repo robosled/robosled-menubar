@@ -31,7 +31,7 @@ private struct UpdateNews: View {
                     Spacer(minLength: 8)
                     Button("Update") { Task { await updater.update() } }
                         .controlSize(.small)
-                        .disabled(updater.busy)
+                        .disabled(updater.progress != nil)
                 }
             }
             if let progress = updater.progress {

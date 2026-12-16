@@ -19,9 +19,9 @@ All notable changes to this project are recorded here. The format follows
 
 - The Docker block no longer reads "On the Mac 9.2 GiB of a 8.0 GiB VM": past the VM's size it says
   "On the Mac 9.2 GiB, more than its 8.0 GiB VM".
-- Update no longer stops `brew upgrade` after 15 minutes: it says brew still runs, leaves it to
-  finish and says what it did once it ends. Quit robosled is off while an update runs, and quitting
-  another way asks first.
+- Update no longer stops `brew upgrade` after 15 minutes: it waits for brew however long it takes.
+  brew writes to a file in the app's caches instead of to the app, so quitting the app while it runs
+  no longer ends it partway.
 - For an app installed from the release's zip, Update links to the latest release instead of
   showing `brew install --cask`, which refuses an app Homebrew did not install.
 - When Homebrew has no newer release yet, Update offers `brew update`, as Homebrew reads its taps
