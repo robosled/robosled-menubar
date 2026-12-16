@@ -58,11 +58,12 @@ package struct DockerModel: Equatable, Sendable {
         switch reading {
         case nil, .unsupported?: return
         case .problem(let p)?:
-            (note, recommendation) = (Words.problem(p, command: "status --docker").state, Words.dockerVMM(backend))
+            (note, recommendation) = (Words.problem(p, command: "status --docker").state, Words.dockerVMM(backend, figures: false))
         case .section(let s)?:
             warnings = s.warnings.map(SafeText.display)
             guard s.state != "off" else { return }
-            recommendation = Words.dockerVMM(backend)
+            // An older robosled read Apple Virtualization's VM: beside its figures, no word that robosled cannot.
+            recommendation = Words.dockerVMM(backend, figures: s.state == "ok")
             guard s.state == "ok" else {
                 // robosled finds no VM on Docker VMM, and the table finds Docker's on another backend.
                 note = (s.state == "not_running" ? Words.dockerOn(backend) : nil) ?? Words.docker(state: s.state, reason: s.reason)
@@ -117,13 +118,14 @@ extension Words {
     }
 
     /// Why and how to switch to Docker VMM, as Docker's documentation words the setting; nil on Docker VMM or unknown.
-    package static func dockerVMM(_ backend: DockerBackend?) -> String? {
+    /// `figures`: robosled read Docker's VM, so the recommendation does not say it reads it on Docker VMM only.
+    package static func dockerVMM(_ backend: DockerBackend?, figures: Bool) -> String? {
         let why = switch backend {
         case .appleVirtualization?: "Apple Virtualization keeps Docker's VM at its peak memory after containers end; Docker VMM gives it back within seconds"
         case .qemu?: "Docker VMM gives Docker's memory back within seconds after containers end"
         case .vmm?, nil: nil as String?
         }
-        return why.map { "Switch to Docker VMM: \($0), and robosled reads Docker's VM only there. "
+        return why.map { "Switch to Docker VMM: \($0)" + (figures ? ". " : ", and robosled reads Docker's VM only there. ")
             + "In Docker Desktop: Settings → General → Virtual Machine Manager → Docker VMM, then Apply & restart." }
     }
 }
