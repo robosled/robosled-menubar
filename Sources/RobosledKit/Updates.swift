@@ -146,13 +146,25 @@ package enum Brew {
         ["upgrade", c.brewKind, "--no-ask"] + (c == .menubar ? ["--no-quit"] : []) + [c.tapName]
     }
 
-    /// The command to run in Terminal for a component not installed with Homebrew: the README's
-    /// `install.sh` line for a `robosled` in `~/.local/bin`, the tap's otherwise. Shown, never run.
-    package static func manual(_ c: Component, robosledAt: URL?, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String {
+    /// `brew` with `args` through `sh`, its stdout and stderr in `log` (overwritten) rather than the
+    /// app's pipes: brew writes as it works, and a write to a pipe nobody reads, once the app has
+    /// quit, would end it partway. The paths and arguments are `sh`'s arguments, never script text.
+    package static func logged(_ brew: URL, _ args: [String], log: URL) -> (URL, [String]) {
+        (URL(filePath: "/bin/sh"), ["-c", #"log=$1; shift; exec "$@" >"$log" 2>&1"#, "sh", log.path, brew.path] + args)
+    }
+
+    /// The command to run in Terminal for a `robosled` not installed with Homebrew: the README's
+    /// `install.sh` line for one in `~/.local/bin`, the tap's otherwise. Shown, never run.
+    package static func manual(robosledAt: URL?, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String {
         let local = Locate.localBin(home).path
-        if c == .robosled, let path = robosledAt?.deletingLastPathComponent().path, path == local || path + "/" == local {
+        if let path = robosledAt?.deletingLastPathComponent().path, path == local || path + "/" == local {
             return "curl -fsSL https://raw.githubusercontent.com/robosled/robosled/main/install.sh | sh"
         }
-        return "brew install " + (c == .robosled ? "" : "--cask ") + c.tapName
+        return "brew install " + Component.robosled.tapName
     }
+
+    /// Where an app Homebrew did not install, the release's zip, gets its update: the app's latest
+    /// release, whose zip replaces it. `brew install --cask` refuses an app already in place that
+    /// it did not install. A fixed page: nothing from the API's answer is in it.
+    package static let releasePage = URL(string: "https://github.com/robosled/robosled-menubar/releases/latest")!
 }

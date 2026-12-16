@@ -243,9 +243,12 @@ private struct OutsideRowView: View {
     let quit: () -> Void
     let forceQuit: () -> Void
     @State private var hovered = false
+    /// Reached with the keyboard: Quit shows, and Return or Space acts as it.
+    @FocusState private var focused: Bool
     @Environment(\.revealsRowActions) private var reveals
 
     var body: some View {
+        let action = row.action(offer, here: quitsHere)
         VStack(alignment: .leading, spacing: 0) {
             line
             if !row.also.isEmpty {
@@ -256,7 +259,20 @@ private struct OutsideRowView: View {
         }
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
+        .focusable(action != nil)
+        .focused($focused)
+        .onKeyPress(keys: [.return, .space]) { _ in
+            guard let action else { return .ignored }
+            perform(action)
+            return .handled
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityActions {
+            if let action { Button(action == .forceQuit ? "Force Quit…" : "Quit…") { perform(action) } }
+        }
     }
+
+    private func perform(_ action: Quitting.Offer) { action == .forceQuit ? forceQuit() : quit() }
 
     /// The name, what is offered, the shortfall bar and the size.
     private var line: some View {
@@ -270,7 +286,7 @@ private struct OutsideRowView: View {
                 switch offer {
                 case .quitting: Text("Quitting…").foregroundStyle(.secondary)
                 case .forceQuit: Button("Force Quit…", action: forceQuit).controlSize(.mini)
-                case .quit: if hovered || reveals { Button("Quit…", action: quit).controlSize(.mini) }
+                case .quit: if hovered || focused || reveals { Button("Quit…", action: quit).controlSize(.mini).focusable(false) }
                 }
             }
             if let bar {

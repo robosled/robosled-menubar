@@ -6,12 +6,31 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+## v0.4.1 (2026-12-16)
+
 ### Added
 
 - When Docker Desktop's VM runs on Apple Virtualization or QEMU, which robosled does not read, the
   Docker block says so and recommends Docker VMM, with where Docker Desktop's setting is. The app
   tells the backend from the VM's program in Docker's coalition of the process table, and never
   changes Docker's settings.
+
+### Fixed
+
+- The Docker block no longer reads "On the Mac 9.2 GiB of a 8.0 GiB VM": past the VM's size it says
+  "On the Mac 9.2 GiB, more than its 8.0 GiB VM".
+- Update no longer stops `brew upgrade` after 15 minutes: it waits for brew however long it takes.
+  brew writes to a file in the app's caches instead of to the app, so quitting the app while it runs
+  no longer ends it partway.
+- For an app installed from the release's zip, Update links to the latest release instead of
+  showing `brew install --cask`, which refuses an app Homebrew did not install.
+- When Homebrew has no newer release yet, Update offers `brew update`, as Homebrew reads its taps
+  about once a day.
+- An app's Quit in the outside list, shown on hover, is also reached with the keyboard (the row
+  takes focus; Return or Space) and is a VoiceOver action, as Force Quit is.
+- The timeline's Live label is no longer cut at the window's edge.
+- In the light appearance, free for robosled on the memory bar and its legend is a deeper green,
+  at least 3:1 against the popover; the pale green was barely seen. The dark appearance's is unchanged.
 
 ## v0.4.0 (2026-12-15)
 

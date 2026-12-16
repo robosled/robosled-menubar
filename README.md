@@ -25,10 +25,14 @@ swap, as macOS does not say per app what is in RAM and what is on disk; swap its
 under the bar.
 
 Docker's VM comes from `robosled status --docker`, which in robosled 0.15 and later reads it on
-Docker Desktop's Docker VMM backend only. When the process table shows Docker Desktop's VM on
-another backend, Apple Virtualization or QEMU, the Docker block says so and recommends Docker VMM
-(Docker Desktop 4.35 or later: Settings, General, Virtual Machine Manager). Docker VMM gives memory
-back to the Mac soon after containers end, and Apple Virtualization keeps its peak: in our
+Docker Desktop's Docker VMM backend only. From menu bar app 0.4.1, when the process table shows
+Docker Desktop's VM on another backend, Apple Virtualization or QEMU, the Docker block says so and
+recommends Docker VMM (in Docker Desktop: Settings, General, Virtual Machine Manager). The app tells
+the backend by the VM's program among the processes in Docker Desktop's resource coalitions, as
+macOS groups an app's processes: `com.docker.sailor` is Docker VMM,
+`com.apple.Virtualization.VirtualMachine` Apple Virtualization, and `qemu-system-…` QEMU. A Docker
+Desktop whose VM runs under another name, as older releases' Docker VMM may, gets no recommendation.
+Docker VMM gives memory back to the Mac soon after containers end, and Apple Virtualization keeps its peak: in our
 measurement on a 16 GiB MacBook Air with Docker Engine 29.9.3, after the container was removed the
 VM went from 9,399 to 3,283 MiB within 8 s on Docker VMM, and from 10,885 to 10,885 MiB on Apple
 Virtualization. The app never changes Docker's settings.
@@ -99,9 +103,13 @@ an Update button:
   folder) is upgraded with `brew upgrade --formula robosled/tap/robosled` and
   `brew upgrade --cask robosled/tap/robosled-menubar`. The app keeps running while brew replaces
   it, and restarts once the installed version changed. When the tap does not have the release yet,
-  the app says so and changes nothing.
-- For anything else the button shows the command to run, with a Copy button, and runs nothing:
-  `install.sh` for a robosled in `~/.local/bin`, the tap's `brew install` otherwise.
+  the app says so, changes nothing, and offers `brew update`: Homebrew reads its taps about once a
+  day. The app waits for brew however long it takes. brew writes to
+  `~/Library/Caches/io.github.robosled.menubar/brew-upgrade.log`, not to the app, so quitting the
+  app does not stop it; the app then does not say how it ended.
+- For anything else the button runs nothing. For robosled it shows the command to run, with a Copy
+  button: `install.sh` for a robosled in `~/.local/bin`, the tap's `brew install` otherwise. For the
+  app installed from the release's zip it links to the latest release, whose zip has the new app.
 
 GitHub's answer only decides what is shown; no part of it reaches a command or a path, and what is
 installed is the tap's formula or cask, whose checksum Homebrew checks. To stop the daily check,

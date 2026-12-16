@@ -72,14 +72,14 @@ import Testing
         #expect(Brew.upgrade(.menubar) == ["upgrade", "--cask", "--no-ask", "--no-quit", "robosled/tap/robosled-menubar"])
     }
 
-    // install.sh for ~/.local/bin, the tap elsewhere and for the app.
+    // install.sh for ~/.local/bin, the tap elsewhere; the app's release page for the app.
     @Test func manualCommands() {
         let home = URL(filePath: "/Users/someone", directoryHint: .isDirectory)
         let local = URL(filePath: "/Users/someone/.local/bin/robosled")
-        #expect(Brew.manual(.robosled, robosledAt: local, home: home)
+        #expect(Brew.manual(robosledAt: local, home: home)
             == "curl -fsSL https://raw.githubusercontent.com/robosled/robosled/main/install.sh | sh")
-        #expect(Brew.manual(.robosled, robosledAt: URL(filePath: "/usr/local/bin/robosled"), home: home) == "brew install robosled/tap/robosled")
-        #expect(Brew.manual(.menubar, robosledAt: local, home: home) == "brew install --cask robosled/tap/robosled-menubar")
+        #expect(Brew.manual(robosledAt: URL(filePath: "/usr/local/bin/robosled"), home: home) == "brew install robosled/tap/robosled")
+        #expect(Brew.releasePage.absoluteString == "https://github.com/robosled/robosled-menubar/releases/latest")
     }
 
     @Test func thePrefixIsTwoUp() {

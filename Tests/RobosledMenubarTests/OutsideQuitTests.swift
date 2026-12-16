@@ -31,6 +31,29 @@ private final class Reads: Sendable {
 }
 
 @MainActor @Suite struct OutsideQuitTests {
+    // A row's Quit, shown on hover, is also its keyboard and accessibility action; Force Quit when
+    // offered; nothing while quitting, on another machine, or for a row that runs jobs.
+    // Mutation: offer Quit to a row that runs jobs; red. Mutation: offer it on another machine; red.
+    @Test func theRowsActionIsWhatItOffers() async throws {
+        let (fake, app) = (FakeRobosled(), App())
+        let me = getuid()
+        let table = Table(entries: [
+            ProcessEntry(pid: 500, ppid: 1, uid: me, name: "Code Editor", coalition: 5, footprint: 600 << 20),
+            ProcessEntry(pid: 501, ppid: 500, uid: me, name: "zsh", coalition: 5, footprint: 10 << 20),
+        ])
+        let store = fake.store(table: table, apps: { [app] })
+        await store.readOnce()
+        await store.scanOutside()
+        let row = try #require(store.outside?.rows.first)
+        #expect(row.action(.quit, here: true) == .quit && row.action(.forceQuit, here: true) == .forceQuit)
+        #expect(row.action(.quitting, here: true) == nil && row.action(.quit, here: false) == nil)
+        fake.edit("holds", 0, ["pid": 501])
+        await store.readOnce()
+        await store.scanOutside()
+        let busy = try #require(store.outside?.rows.first)
+        #expect(busy.runsJobs && busy.action(.quit, here: true) == nil)
+    }
+
     // The editor's group gains a hold's process between the scan and the answer.
     // Mutation: skip the job check at the answer (`ask(...)` alone); terminate() is called, red.
     @Test func aJobStartedBeforeTheAnswerKeepsTheAppRunning() async throws {

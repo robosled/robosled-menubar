@@ -49,6 +49,16 @@ package struct Quitting: Sendable {
     package mutating func keep(_ pids: Set<pid_t>) { asked = asked.filter { pids.contains($0.key) } }
 }
 
+extension OutsideList.Row {
+    /// What the row offers now with `offer`: Quit or Force Quit, on hover and as its keyboard and
+    /// accessibility action; nil for a row that runs jobs or is never quit, one quitting, or
+    /// another machine's (`here` false).
+    package func action(_ offer: Quitting.Offer, here: Bool) -> Quitting.Offer? {
+        guard here, quits, !runsJobs, offer != .quitting else { return nil }
+        return offer
+    }
+}
+
 extension OutsideList {
     /// Apps a robosled job may be using, by bundle id; a convenience, and incomplete.
     static let mayServeJobs: Set = [

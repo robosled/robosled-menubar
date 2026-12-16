@@ -16,11 +16,13 @@ final class Updater {
         var app: Version?
     }
 
-    /// What Update did for one component, and the command to run when it could not do it itself.
+    /// What Update did for one component, and the command to run or the page to open when it
+    /// could not do it itself.
     struct Said: Equatable {
         let component: Component
         let text: String
         var command: String? = nil
+        var link: URL? = nil
     }
 
     var enabled: Bool {
@@ -47,6 +49,7 @@ final class Updater {
     @ObservationIgnored private let installed: @MainActor () -> Installed
     @ObservationIgnored private let brew: () -> URL?
     @ObservationIgnored private let appPath: String
+    @ObservationIgnored private let log: URL
     @ObservationIgnored private let relaunch: @MainActor () -> Void
     @ObservationIgnored private var loop: Task<Void, Never>?
 
@@ -59,9 +62,10 @@ final class Updater {
          installed: @escaping @MainActor () -> Installed,
          brew: @escaping () -> URL? = { Brew.find() },
          appPath: String = Bundle.main.bundlePath,
+         log: URL = Updater.logFile,
          relaunch: @escaping @MainActor () -> Void = Updater.relaunchApp) {
         (self.fetch, self.runner, self.defaults, self.clock, self.sleep) = (fetch, runner, defaults, clock, sleep)
-        (self.installed, self.brew, self.appPath, self.relaunch) = (installed, brew, appPath, relaunch)
+        (self.installed, self.brew, self.appPath, self.log, self.relaunch) = (installed, brew, appPath, log, relaunch)
         enabled = defaults?.object(forKey: Self.enabledKey) as? Bool ?? true
         record = defaults?.data(forKey: Self.recordKey).flatMap { try? JSONDecoder().decode(UpdateRecord.self, from: $0) } ?? UpdateRecord()
     }
@@ -125,9 +129,11 @@ final class Updater {
     }
 
     /// Updates each offer, robosled first, as the app restarts after its own: with Homebrew when
-    /// this Mac's `brew` installed the copy in use, else by showing the command to run. Said to be
-    /// updated only when the version Homebrew has installed changed: `brew upgrade` also succeeds
-    /// when its tap does not have the release yet.
+    /// this Mac's `brew` installed the copy in use, else by showing the command to run or, for the
+    /// app, its release page. Said to be updated only when the version Homebrew has installed
+    /// changed: `brew upgrade` also succeeds when its tap does not have the release yet. Each
+    /// brew is waited for however long it takes, the next after it; its output goes to `log`, so
+    /// quitting the app does not stop it.
     func update() async {
         let offers = self.offers
         guard !offers.isEmpty, progress == nil else { return }
@@ -139,27 +145,37 @@ final class Updater {
             guard let brew, inUse(c, brew: brew, robosledAt: robosledAt),
                   let before = await Brew.installed(c, brew: brew, runner: runner)
             else {
-                said.append(Said(component: c, text: "To update \(c.title), run in Terminal:", command: Brew.manual(c, robosledAt: robosledAt)))
+                said.append(c == .robosled
+                    ? Said(component: c, text: "To update robosled, run in Terminal:", command: Brew.manual(robosledAt: robosledAt))
+                    : Said(component: c, text: "To update the menu bar, download the zip from its release page and put the Robosled.app in it in place of this one:", link: Brew.releasePage))
                 continue
             }
             progress = "Updating \(c.title) with Homebrew…"
             Log.actions.say("brew upgrade \(c.tapName)")
-            let r = await runner.run(brew, Brew.upgrade(c), environment: nil, timeout: .seconds(900))
+            try? FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let (sh, args) = Brew.logged(brew, Brew.upgrade(c), log: log)
+            let r = await runner.run(sh, args, environment: nil, timeout: .seconds(7 * 24 * 60 * 60))
             let after = await Brew.installed(c, brew: brew, runner: runner)
             if r.exitCode == 0, !r.timedOut, let after, after != before {
                 said.append(Said(component: c, text: "Updated \(c.title) to \(after)."))
                 Log.actions.say("brew upgrade \(c.tapName): \(before) to \(after)")
                 if c == .menubar { relaunch() }
             } else if r.exitCode == 0, !r.timedOut {
-                said.append(Said(component: c, text: "Homebrew has no newer \(c.title) than \(before) yet; try again later."))
+                said.append(Said(component: c, text: "Homebrew has no newer \(c.title) than \(before) yet. It reads its taps about once a day; to read them now, run this in Terminal, then press Update again:", command: "brew update"))
                 Log.actions.say("brew upgrade \(c.tapName): still \(before)", failure: true)
             } else {
-                let last = String(decoding: r.stderr, as: UTF8.self).split(separator: "\n").last.map(String.init) ?? ""
-                let why = r.timedOut ? "it took longer than 15 minutes" : "exit \(r.exitCode.map(String.init) ?? "none")"
+                let last = ((try? String(contentsOf: log, encoding: .utf8)) ?? "").split(separator: "\n").last.map(String.init) ?? ""
+                let why = r.timedOut ? "it ran for a week" : "exit \(r.exitCode.map(String.init) ?? "none")"
                 said.append(Said(component: c, text: "brew upgrade \(c.brewName) failed (\(why))\(last.isEmpty ? "" : ": " + SafeText.display(last))"))
                 Log.actions.say("brew upgrade \(c.tapName) failed (\(why))", failure: true)
             }
         }
+    }
+
+    /// Where `brew upgrade` writes, one run at a time: the app's caches.
+    nonisolated static var logFile: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appending(path: Bundle.main.bundleIdentifier ?? "robosled-menubar").appending(path: "brew-upgrade.log")
     }
 
     /// Whether the copy `brew` would update is the one in use: robosled from under brew's prefix,
@@ -180,3 +196,4 @@ final class Updater {
         }
     }
 }
+

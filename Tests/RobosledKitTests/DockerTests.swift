@@ -25,7 +25,7 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
     // Mutation: "may still take" from `free_est_mib`; a part appears, red.
     @Test func theBlocksLinesAndOneRowPerContainer() throws {
         let m = DockerModel(try reading())
-        #expect(m.onMac == "On the Mac 16.1 GiB of a 15.6 GiB VM")
+        #expect(m.onMac == "On the Mac 16.1 GiB, more than its 15.6 GiB VM")
         #expect(m.bar == [.init(kind: .containers, mib: 1301, text: "containers 1.3 GiB"), .init(kind: .vm, mib: 15193, text: "the VM itself 14.8 GiB")])
         #expect(m.bar.reduce(0) { $0 + $1.mib } == 16494)
         #expect(m.freeInVM == "14.4 GiB free in the VM")
@@ -57,6 +57,16 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
         #expect(m.bar.map(\.kind) == [.containers, .mayTake] && m.bar.map(\.mib) == [5632, 6656])
         // The bar's Docker part stays one tone. Mutation: clamp the containers to the part; red.
         #expect(m.zones(vmMiB: 5632) == nil)
+    }
+
+    // The line never names a part larger than its whole: past the VM's size it says "more than".
+    // Mutation: "of a" whatever the sizes; the first reading reads 16.1 GiB of a 15.6 GiB VM, red.
+    // Mutation: "more than" on the MiB alone; 12.0 GiB "more than" a 12.0 GiB VM, red.
+    @Test func aFootprintPastTheVMsSizeIsNotPartOfIt() throws {
+        let over = DockerModel(try reading(docker { d in d["vm"] = ["mem_mib": 8192, "identified": true, "footprint_mib": 9421] }))
+        #expect(over.onMac == "On the Mac 9.2 GiB, more than its 8.0 GiB VM")
+        let level = DockerModel(try reading(docker { d in d["vm"] = ["mem_mib": 12288, "identified": true, "footprint_mib": 12300] }))
+        #expect(level.onMac == "On the Mac 12.0 GiB of a 12.0 GiB VM")
     }
 
     // Mutation: drop the rest (the VM itself); the sum misses the part, red.
@@ -197,7 +207,7 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
     @Test func noContainersSaysSo() throws {
         let m = DockerModel(try reading(docker { $0["containers"] = [Any]() }))
         #expect(m.rows.isEmpty && m.note == "No containers running")
-        #expect(m.headline == "On the Mac 16.1 GiB of a 15.6 GiB VM")
+        #expect(m.headline == "On the Mac 16.1 GiB, more than its 15.6 GiB VM")
     }
 
     // Mutation: ignore config_warnings; red.

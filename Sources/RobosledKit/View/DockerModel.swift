@@ -23,7 +23,8 @@ package struct DockerModel: Equatable, Sendable {
         package let text: String
     }
 
-    /// "On the Mac 5.5 GiB of a 12.0 GiB VM".
+    /// "On the Mac 5.5 GiB of a 12.0 GiB VM"; past the VM's size, "On the Mac 16.1 GiB, more than
+    /// its 15.6 GiB VM", as no part is larger than its whole.
     package var onMac: String?
     /// Containers, the VM itself and what it may still take; the parts of size 0 but the
     /// containers' are left out. None without both the footprint and the VM's size.
@@ -75,7 +76,7 @@ package struct DockerModel: Equatable, Sendable {
             (sizes, sizesMiB) = (s.containers.map { Zone(name: SafeText.display($0.name), mib: $0.usageMiB) }, containers)
             switch (footprint, s.vm.memMiB) {
             case (let f?, let mem?):
-                onMac = "On the Mac \(g(f)) of a \(g(mem)) VM"
+                onMac = f > mem && g(f) != g(mem) ? "On the Mac \(g(f)), more than its \(g(mem)) VM" : "On the Mac \(g(f)) of a \(g(mem)) VM"
                 // The footprint whole, past the VM's size too, as the line says it. Containers
                 // reported over it are drawn up to it, with no VM itself.
                 let used = min(containers, f), rest = max(0, mem - f)

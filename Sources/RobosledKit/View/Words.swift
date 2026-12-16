@@ -89,7 +89,7 @@ package enum Words {
     package static func problem(_ problem: Problem, command: String = "status") -> (state: String, fix: String) {
         switch problem {
         case .notFound:
-            ("robosled was not found", "Install robosled \(Version.minimum) or later with \(Brew.manual(.robosled, robosledAt: nil)), or put it in \(Formatting.list(Locate.standardDirectories.map { ($0.path as NSString).abbreviatingWithTildeInPath }, or: true)).")
+            ("robosled was not found", "Install robosled \(Version.minimum) or later with \(Brew.manual(robosledAt: nil)), or put it in \(Formatting.list(Locate.standardDirectories.map { ($0.path as NSString).abbreviatingWithTildeInPath }, or: true)).")
         case .stateUnreadable:
             ("robosled cannot read its state", "Run robosled doctor in a terminal to see why.")
         case .failed(let code) where code < 0: // -errno: it could not be started or waited for

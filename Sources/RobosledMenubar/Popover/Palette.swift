@@ -27,10 +27,11 @@ enum Palette {
     static let outside = Color.secondary.opacity(0.55)
     /// The compressor's RAM: a grey darker than Other's in the light, lighter in the dark.
     static let compressed = Hue(0x48484A, 0xD1D1D6).color
-    /// Free for robosled: a light green, apart from the reserve's grey and the empty track.
+    /// Free for robosled: a green apart from the reserve's grey and the empty track; in the light a
+    /// deep one, at least 3:1 against the popover, as a pale green there is barely seen.
     static let free = freeHue.color
-    /// Free memory and the reserve, the room on the bar: light in the dark as in the light.
-    static let freeHue = Hue(0xC4E3C9, 0xA9D3B0), reserveHue = Hue(0xB8B8BE, 0xC4C4CA)
+    /// Free memory and the reserve, the room on the bar: light in the dark, as the reserve is in the light.
+    static let freeHue = Hue(0x2A8F43, 0xA9D3B0), reserveHue = Hue(0xB8B8BE, 0xC4C4CA)
     static let reserve = reserveHue.color
 
     static func label(_ index: Int) -> Color { jobColors[index % jobColors.count] }
