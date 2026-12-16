@@ -29,6 +29,8 @@ All notable changes to this project are recorded here. The format follows
 - An app's Quit in the outside list, shown on hover, is also reached with the keyboard (the row
   takes focus; Return or Space) and is a VoiceOver action, as Force Quit is.
 - The timeline's Live label is no longer cut at the window's edge.
+- In the light appearance, free for robosled on the memory bar and its legend is a deeper green,
+  at least 3:1 against the popover; the pale green was barely seen. The dark appearance's is unchanged.
 
 ## v0.4.0 (2026-12-15)
 

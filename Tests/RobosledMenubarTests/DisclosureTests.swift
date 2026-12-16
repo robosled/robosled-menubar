@@ -76,13 +76,21 @@ import Testing
         #expect(apart(Palette.outsideHue.light, Palette.dockerHue.light) > 90)
         #expect(apart(Palette.outsideHue.dark, Palette.dockerHue.dark) > 90)
         #expect(Palette.fill(.reserved(short: false)) != Palette.fill(.used) && Palette.fill(.holdReserved(color: 0)) != Palette.fill(.hold(color: 0)))
-        // Free memory and the reserve are light in the dark too, so they read as room in both.
-        // Mutation: the old dark green, or a dark grey reserve; red.
+        // Free memory and the reserve are light in the dark, so they read as room there; the
+        // reserve is light in the light too. Mutation: the old dark green, or a dark grey reserve; red.
         func luminance(_ v: UInt32) -> Double {
             let (r, g, b): (Double, Double, Double) = (Double((v >> 16) & 0xFF), Double((v >> 8) & 0xFF), Double(v & 0xFF))
             return 0.2126 * r + 0.7152 * g + 0.0722 * b
         }
-        #expect([Palette.freeHue, Palette.reserveHue].allSatisfy { luminance($0.light) > 180 && luminance($0.dark) > 150 } && Palette.freeHue != Palette.reserveHue)
+        #expect([Palette.freeHue, Palette.reserveHue].allSatisfy { luminance($0.dark) > 150 } && luminance(Palette.reserveHue.light) > 180 && Palette.freeHue != Palette.reserveHue)
+        // Free memory in the light is seen against the popover: WCAG's 3:1 for non-text contrast,
+        // against white and against a light grey popover. Mutation: the old pale green (1.2:1); red.
+        func relative(_ v: UInt32) -> Double {
+            let lin = { (c: UInt32) -> Double in let s = Double(c & 0xFF) / 255; return s <= 0.04045 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4) }
+            return 0.2126 * lin(v >> 16) + 0.7152 * lin(v >> 8) + 0.0722 * lin(v)
+        }
+        let contrast = { (a: UInt32, b: UInt32) in (max(relative(a), relative(b)) + 0.05) / (min(relative(a), relative(b)) + 0.05) }
+        #expect([0xFFFFFF, 0xECECEC].allSatisfy { contrast(Palette.freeHue.light, $0) >= 3 })
         #expect(jobs.isDisjoint(with: bar) && jobs.subtracting([.red]).isDisjoint(with: tones))
     }
 
