@@ -40,7 +40,7 @@ private struct UpdateNews: View {
                     Text(progress).font(.caption).foregroundStyle(.secondary)
                 }
             }
-            ForEach(updater.said, id: \.component) { said in
+            ForEach(updater.shown, id: \.component) { said in
                 Text(said.text).font(.caption).foregroundStyle(.secondary)
                 if let command = said.command { ManualCommand(command: command) }
                 if let link = said.link { Link(link.absoluteString, destination: link).font(.caption) }
