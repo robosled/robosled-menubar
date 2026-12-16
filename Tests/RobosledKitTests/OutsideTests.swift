@@ -104,6 +104,20 @@ private let dockerProcesses = [
         #expect(try scan(entries, apps).rows.first { $0.isDocker }?.mib == 5500)
     }
 
+    // Docker's VM program in Docker's coalition names the backend; the kernel cuts QEMU's name.
+    // Mutation: match the program by name alone; another app's Apple Virtualization VM (coalition 9) reads as Docker's, red.
+    // Mutation: Apple Virtualization before Docker VMM; the VMM row with both reads as Apple Virtualization, red.
+    @Test(arguments: [
+        (["com.docker.sailor"], DockerBackend.vmm), (["com.apple.Virtualization.VirtualMachine"], .appleVirtualization),
+        (["qemu-system-aarc"], .qemu), (["com.apple.Virtualization.VirtualMachine", "com.docker.sailor"], .vmm), ([String](), nil),
+    ])
+    func dockerBackendIsItsVMProgram(_ vms: [String], _ backend: DockerBackend?) throws {
+        let entries = [p(600, 1, 6, 200, "Docker Desktop"), p(610, 600, 6, 300, "com.docker.backend"),
+                       p(900, 1, 9, 900, "com.apple.Virtualization.VirtualMachine")]
+            + vms.enumerated().map { p(620 + Int32($0), 1, 6, 5000, $1) }
+        #expect(try scan(entries, [dockerApp(), App(900, "Other VM")]).dockerBackend == backend)
+    }
+
     // Mutation: an empty list when the table cannot be listed; red.
     @Test func noTableNoList() throws {
         let d = try busy()

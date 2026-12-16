@@ -296,7 +296,7 @@ enum Present {
         return Feed(
             find: { _ in found ? Bundle.main.executableURL : nil }, runner: runner, stateDir: telemetry, clock: clock, record: v.record,
             inspector: FixtureInspector(readable: v.readable), signal: { _, _ in EPERM },
-            processTable: FixtureProcesses(compressed: v.compressed), apps: { fixtureApps })
+            processTable: FixtureProcesses(compressed: v.compressed, vm: v.appleVM ? "com.apple.Virtualization.VirtualMachine" : "com.docker.sailor"), apps: { fixtureApps })
     }
 
     /// Two hours of made-up record before `then`, written under the temporary directory, never a

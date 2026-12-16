@@ -38,6 +38,8 @@ extension Present {
         var screenHeight: CGFloat?
         /// The made-up process table of a Mac that compresses and swaps heavily.
         var compressed = false
+        /// The made-up process table's Docker VM runs on Apple Virtualization, not Docker VMM.
+        var appleVM = false
 
         /// The 0.7.0 document is the queue fixture with keys removed; its record is the queue's.
         var telemetry: String { fixture == "0.7.0" ? "queue" : fixture }
@@ -107,6 +109,13 @@ extension Present {
             d["containers"] = [Any]()
             d["vm"] = ["mem_mib": NSNull(), "identified": false, "footprint_mib": NSNull()]
         } }, dockerOpen: true),
+        // Docker Desktop on Apple Virtualization, which robosled does not read: the switch to Docker VMM recommended.
+        .init(name: "docker-apple-vm", docker: { edit(&$0, "docker") { d in
+            d["state"] = "not_running"
+            d["free_est_mib"] = NSNull()
+            d["containers"] = [Any]()
+            d["vm"] = ["mem_mib": NSNull(), "identified": false, "footprint_mib": NSNull()]
+        } }, dockerOpen: true, appleVM: true),
         // A state other than ok, closed: its words stay on the line.
         .init(name: "docker-no-answer", docker: { edit(&$0, "docker") { d in
             d["state"] = "no_reading"
