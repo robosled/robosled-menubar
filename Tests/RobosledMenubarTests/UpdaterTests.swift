@@ -265,6 +265,23 @@ private final class UpdateRig: Sendable {
         #expect(rig.relaunched.withLock { $0 } == 0)
     }
 
+    // Once the person has done what Update said, by hand, the line goes with the offer: with no
+    // offer there is no Update to press again. Mutation: show `said` whatever is offered; red.
+    @Test func whatUpdateSaidGoesWithTheOffer() async throws {
+        let rig = try UpdateRig(robosled: "v1.0.1", menubar: "v0.4.0")
+        let url = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".local/bin/robosled")
+        let says = { (v: String) in Runner { _, _, _, _ in RunResult(exitCode: 0, stdout: Data("robosled \(v) (protocol formats: 8)".utf8)) } }
+        let (old, new) = (await RobosledBinary.probe(url, runner: says("1.0.0")), await RobosledBinary.probe(url, runner: says("1.0.1")))
+        let read = Mutex(old)
+        let updater = Updater(fetch: rig.fetch, runner: .process, defaults: nil,
+                              installed: { Updater.Installed(robosled: read.withLock { $0 }, app: Version(0, 4, 0)) }, brew: { nil })
+        await updater.check()
+        await updater.update()
+        #expect(updater.shown.map(\.component) == [.robosled] && updater.hasNews)
+        read.withLock { $0 = new }
+        #expect(updater.offers.isEmpty && updater.shown.isEmpty && !updater.hasNews)
+    }
+
     // Homebrew has robosled, but the one in use is another copy: brew would not update it.
     // Mutation: drop the in-use check; red.
     @Test func aBrewRobosledThatIsNotTheOneInUseIsNotUpgraded() async throws {

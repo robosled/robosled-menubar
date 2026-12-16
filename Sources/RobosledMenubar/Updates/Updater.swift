@@ -78,8 +78,13 @@ final class Updater {
         return UpdateOffer.offers(latest: record.latest, installed: have)
     }
 
-    /// Whether there is an offer, or Update has something to say.
-    var hasNews: Bool { !offers.isEmpty || progress != nil || !said.isEmpty }
+    /// What the last update said, for what is still offered: a line goes with its offer, as with
+    /// no offer there is no Update to press again.
+    var shown: [Said] { said.filter { s in offers.contains { $0.component == s.component } } }
+
+    /// Whether there is an offer, or an update under way: what Update said is shown only with
+    /// its offer.
+    var hasNews: Bool { !offers.isEmpty || progress != nil }
 
     /// Runs the daily schedule while checks are on; turning them off ends it, and leaves a check
     /// under way to finish.

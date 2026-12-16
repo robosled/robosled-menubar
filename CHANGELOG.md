@@ -6,6 +6,14 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+## v0.4.2 (2026-12-16)
+
+### Fixed
+
+- What Update said, such as the command to run in Terminal, now goes once that release is
+  installed. It stayed under the header until the app quit, as with nothing newer there is no
+  Update to press again.
+
 ## v0.4.1 (2026-12-16)
 
 ### Added
