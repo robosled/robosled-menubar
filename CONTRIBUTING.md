@@ -116,9 +116,10 @@ The variants:
   idle 48 GiB Mac with 38.6 GiB outside robosled and the custom reserve at 0, 25 and 60 %.
 - **Docker**, over `docker-ok.json` beside a container job: closed, `docker`, and open,
   `docker-open`, the bar's Docker part in its containers' zones, muted, then sharp; open, with twelve
-  containers, `docker-many`, with another engine, `docker-other-engine`, and with no Docker Desktop
-  VM on the Apple hypervisor, `docker-not-running`; closed, with Docker not answering in time,
-  `docker-no-answer`. The others answer `--docker` as a robosled that does not know it.
+  containers, `docker-many`, with another engine, `docker-other-engine`, with no Docker Desktop
+  VM on the Apple hypervisor, `docker-not-running`, and with Docker Desktop's VM on Apple
+  Virtualization, the switch to Docker VMM recommended, `docker-apple-vm`; closed, with Docker not
+  answering in time, `docker-no-answer`. The others answer `--docker` as a robosled that does not know it.
 - **Outside robosled**, over a made-up process table, against the next job's shortfall, one app
   quitting and one offered Force Quit, the bar's outside part in five zones: closed and muted,
   `outside`; open and sharp, `outside-open`; open with Other open too, the apps past the largest and

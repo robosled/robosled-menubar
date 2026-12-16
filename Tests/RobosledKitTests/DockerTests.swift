@@ -114,6 +114,51 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
         #expect(m.note == text && m.headline == text)
     }
 
+    // Docker Desktop on Apple Virtualization, where robosled finds no VM: the line says so and the block recommends Docker VMM.
+    // Mutation: keep `not_running`'s words with a backend found; red.
+    // Mutation: recommend on Docker VMM too; the `.vmm` reading gets a recommendation, red.
+    @Test func anotherBackendRecommendsDockerVMM() throws {
+        let notRunning = try reading(docker { d in
+            d["state"] = "not_running"
+            d["vm"] = ["mem_mib": NSNull(), "identified": false, "footprint_mib": NSNull()]
+            d["free_est_mib"] = NSNull()
+            d["containers"] = [Any]()
+        })
+        let m = DockerModel(notRunning, backend: .appleVirtualization)
+        #expect(m.headline == "Docker Desktop runs on Apple Virtualization, not Docker VMM")
+        #expect(m.recommendation?.hasPrefix("Switch to Docker VMM: Apple Virtualization keeps") == true)
+        #expect(m.recommendation?.hasSuffix("Settings → General → Virtual Machine Manager → Docker VMM, then Apply & restart.") == true)
+        #expect(DockerModel(notRunning, backend: .qemu).recommendation?.hasPrefix("Switch to Docker VMM: Docker VMM gives") == true)
+        #expect(DockerModel(notRunning, backend: .vmm).recommendation == nil)
+        #expect(DockerModel(notRunning).note == "No Docker Desktop VM on the Apple hypervisor is running. OrbStack and Colima are not read")
+    }
+
+    // robosled 0.15 and later read Docker's VM on Docker VMM only; an older one read Apple Virtualization's.
+    // Mutation: always say robosled reads Docker's VM only on Docker VMM; the reading with figures, red.
+    // Mutation: no recommendation beside a problem; red.
+    @Test(arguments: [("ok", false), ("not_running", true), ("no_reading", true), ("problem", true)])
+    func theReadingClauseOnlyWithoutFigures(_ state: String, _ clause: Bool) throws {
+        let r: DockerReading = state == "problem" ? .problem(.timedOut) : try reading(docker { d in
+            guard state != "ok" else { return }
+            d["state"] = state
+            d["vm"] = ["mem_mib": NSNull(), "identified": false, "footprint_mib": NSNull()]
+            d["free_est_mib"] = NSNull()
+            d["containers"] = [Any]()
+        })
+        let text = try #require(DockerModel(r, backend: .appleVirtualization).recommendation)
+        #expect(text.contains("robosled reads Docker's VM only there") == clause)
+        #expect(text.hasSuffix("Settings → General → Virtual Machine Manager → Docker VMM, then Apply & restart."))
+    }
+
+    // Mutation: recommend before the `off` check; a block of the recommendation alone, red.
+    // Mutation: recommend without a reading; red.
+    @Test func noBlockNoRecommendation() throws {
+        let off = try reading(docker { $0["state"] = "off"; $0["reason"] = "config" })
+        #expect(DockerModel(off, backend: .appleVirtualization).isEmpty)
+        #expect(DockerModel(nil, backend: .appleVirtualization).isEmpty)
+        #expect(DockerModel(.unsupported, backend: .appleVirtualization).isEmpty)
+    }
+
     // Mutation: draw a note for `off`; a machine with Docker reading turned off then carries a Docker line, red.
     @Test(arguments: [("off", "config"), ("off", "remote-host")])
     func noDockerShowsNothing(_ state: String, _ reason: String) throws {

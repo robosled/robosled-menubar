@@ -4,6 +4,15 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- When Docker Desktop's VM runs on Apple Virtualization or QEMU, which robosled does not read, the
+  Docker block says so and recommends Docker VMM, with where Docker Desktop's setting is. The app
+  tells the backend from the VM's program in Docker's coalition of the process table, and never
+  changes Docker's settings.
+
 ## v0.4.0 (2026-12-15)
 
 ### Added

@@ -59,6 +59,20 @@ package protocol RunningApp: AnyObject {
     @discardableResult func forceTerminate() -> Bool
 }
 
+/// The virtual machine manager Docker Desktop runs its VM on, told by the VM's program in a coalition
+/// of Docker's. robosled reads Docker's VM only on Docker VMM.
+package enum DockerBackend: Sendable, Equatable {
+    case vmm, appleVirtualization, qemu
+
+    package var name: String {
+        switch self {
+        case .vmm: "Docker VMM"
+        case .appleVirtualization: "Apple Virtualization"
+        case .qemu: "QEMU"
+        }
+    }
+}
+
 /// What the memory outside robosled is made of: one row per app with everything in its resource
 /// coalition, Docker Desktop, the person's other processes, and the rest as a remainder.
 package struct OutsideScan {
@@ -77,6 +91,16 @@ package struct OutsideScan {
     }
 
     private enum Key: Hashable { case docker, coalition(UInt64), tree(Int32) }
+
+    /// The backend of Docker Desktop's running VM: its program in one of Docker's coalitions,
+    /// Docker VMM first; nil with none, so Docker Desktop runs no VM or the table says nothing.
+    static func dockerBackend(_ procs: [ProcessEntry], coalitions: Set<UInt64>) -> DockerBackend? {
+        let names = procs.filter { $0.coalition.map(coalitions.contains) == true }.map(\.name)
+        if names.contains("com.docker.sailor") { return .vmm }
+        if names.contains("com.apple.Virtualization.VirtualMachine") { return .appleVirtualization }
+        // The kernel's name of `qemu-system-aarch64` is cut at 16 bytes.
+        return names.contains { $0.hasPrefix("qemu-system") } ? .qemu : nil
+    }
 
     /// Nil when the process table cannot be listed. The jobs' trees (live holds' and live tickets'
     /// pids and every process under them) are in no row; an app whose group holds one is not quit.
@@ -151,7 +175,8 @@ package struct OutsideScan {
             rows: rows.sorted { ($0.mib, $1.name) > ($1.mib, $0.name) },
             yours: .init(name: "Your other processes", mib: OutsideList.mib(yours.values.reduce(0, Self.plus)), ramMiB: OutsideList.mib(yoursRAM),
                          compressedMiB: OutsideList.mib(yoursCompressed)),
-            yoursTop: Array(top.sorted { ($0.mib, $1.name) > ($1.mib, $0.name) }.prefix(5)), system: readsMemory ? table.memory() : SystemMemory())
+            yoursTop: Array(top.sorted { ($0.mib, $1.name) > ($1.mib, $0.name) }.prefix(5)), system: readsMemory ? table.memory() : SystemMemory(),
+            dockerBackend: Self.dockerBackend(procs, coalitions: dockerCoalitions))
     }
 
     /// Bytes summed over a table, which may be another host's: saturating, never trapping.
@@ -243,6 +268,8 @@ package struct OutsideList {
     package let yoursTop: [Named]
     /// The compressor and swap, read with the table.
     package let system: SystemMemory
+    /// What Docker Desktop's running VM runs on; nil when none was found.
+    package var dockerBackend: DockerBackend? = nil
 
     /// Said under the list's first line: the rows' figures are footprints.
     package static let footprintNote = "Each app's size includes its compressed and swapped memory, as in Activity Monitor, "

@@ -24,6 +24,15 @@ figure Activity Monitor's Compressed Memory column shows. That figure includes w
 swap, as macOS does not say per app what is in RAM and what is on disk; swap itself is a line
 under the bar.
 
+Docker's VM comes from `robosled status --docker`, which in robosled 0.15 and later reads it on
+Docker Desktop's Docker VMM backend only. When the process table shows Docker Desktop's VM on
+another backend, Apple Virtualization or QEMU, the Docker block says so and recommends Docker VMM
+(Docker Desktop 4.35 or later: Settings, General, Virtual Machine Manager). Docker VMM gives memory
+back to the Mac soon after containers end, and Apple Virtualization keeps its peak: in our
+measurement on a 16 GiB MacBook Air with Docker Engine 29.9.3, after the container was removed the
+VM went from 9,399 to 3,283 MiB within 8 s on Docker VMM, and from 10,885 to 10,885 MiB on Apple
+Virtualization. The app never changes Docker's settings.
+
 From the popover it can withdraw, reorder, start now, mark and stop jobs, set a running job's
 reserve, switch the watchdog, and quit an app outside robosled, each through robosled's own
 commands, and the same on another machine. Withdrawing, stopping and quitting always ask first.
