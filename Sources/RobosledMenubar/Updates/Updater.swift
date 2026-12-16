@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Observation
 import RobosledKit
+import Synchronization
 
 /// Checks GitHub for newer releases of robosled and this app: once a day while checks are on
 /// (at launch too, when the last check is a day old; an hour after a failed one), and when asked.
@@ -16,11 +17,13 @@ final class Updater {
         var app: Version?
     }
 
-    /// What Update did for one component, and the command to run when it could not do it itself.
+    /// What Update did for one component, and the command to run or the page to open when it
+    /// could not do it itself.
     struct Said: Equatable {
         let component: Component
         let text: String
         var command: String? = nil
+        var link: URL? = nil
     }
 
     var enabled: Bool {
@@ -38,6 +41,15 @@ final class Updater {
     private(set) var progress: String?
     /// What the last update did.
     private(set) var said: [Said] = []
+    /// A `brew upgrade` still running after `patience`: left to finish, never stopped.
+    private(set) var lingering: Component?
+    /// Quitting now could stop brew partway: an update runs, or a brew it started has not ended.
+    var busy: Bool { progress != nil || lingering != nil }
+
+    /// How long Update waits for one `brew upgrade` before saying it still runs.
+    nonisolated static let patience: Duration = .seconds(900)
+    /// The runner's timeout for `brew upgrade`: a week, so the app does not stop it in practice.
+    nonisolated static let unbounded: Duration = .seconds(7 * 24 * 60 * 60)
 
     @ObservationIgnored private let fetch: Fetch?
     @ObservationIgnored private let runner: Runner
@@ -125,12 +137,13 @@ final class Updater {
     }
 
     /// Updates each offer, robosled first, as the app restarts after its own: with Homebrew when
-    /// this Mac's `brew` installed the copy in use, else by showing the command to run. Said to be
-    /// updated only when the version Homebrew has installed changed: `brew upgrade` also succeeds
-    /// when its tap does not have the release yet.
+    /// this Mac's `brew` installed the copy in use, else by showing the command to run or, for the
+    /// app, its release page. Said to be updated only when the version Homebrew has installed
+    /// changed: `brew upgrade` also succeeds when its tap does not have the release yet. A brew
+    /// still running after `patience` is said so and left to finish; the next one waits for it.
     func update() async {
         let offers = self.offers
-        guard !offers.isEmpty, progress == nil else { return }
+        guard !offers.isEmpty, !busy else { return }
         said = []
         defer { progress = nil }
         let (robosledAt, brew) = (installed().robosled?.url, self.brew())
@@ -139,25 +152,60 @@ final class Updater {
             guard let brew, inUse(c, brew: brew, robosledAt: robosledAt),
                   let before = await Brew.installed(c, brew: brew, runner: runner)
             else {
-                said.append(Said(component: c, text: "To update \(c.title), run in Terminal:", command: Brew.manual(c, robosledAt: robosledAt)))
+                said.append(c == .robosled
+                    ? Said(component: c, text: "To update robosled, run in Terminal:", command: Brew.manual(robosledAt: robosledAt))
+                    : Said(component: c, text: "To update the menu bar, download the zip from its release page and put the Robosled.app in it in place of this one:", link: Brew.releasePage))
                 continue
             }
             progress = "Updating \(c.title) with Homebrew…"
             Log.actions.say("brew upgrade \(c.tapName)")
-            let r = await runner.run(brew, Brew.upgrade(c), environment: nil, timeout: .seconds(900))
-            let after = await Brew.installed(c, brew: brew, runner: runner)
-            if r.exitCode == 0, !r.timedOut, let after, after != before {
-                said.append(Said(component: c, text: "Updated \(c.title) to \(after)."))
-                Log.actions.say("brew upgrade \(c.tapName): \(before) to \(after)")
-                if c == .menubar { relaunch() }
-            } else if r.exitCode == 0, !r.timedOut {
-                said.append(Said(component: c, text: "Homebrew has no newer \(c.title) than \(before) yet; try again later."))
-                Log.actions.say("brew upgrade \(c.tapName): still \(before)", failure: true)
-            } else {
-                let last = String(decoding: r.stderr, as: UTF8.self).split(separator: "\n").last.map(String.init) ?? ""
-                let why = r.timedOut ? "it took longer than 15 minutes" : "exit \(r.exitCode.map(String.init) ?? "none")"
-                said.append(Said(component: c, text: "brew upgrade \(c.brewName) failed (\(why))\(last.isEmpty ? "" : ": " + SafeText.display(last))"))
-                Log.actions.say("brew upgrade \(c.tapName) failed (\(why))", failure: true)
+            let run = Task { [runner] in await runner.run(brew, Brew.upgrade(c), environment: nil, timeout: Self.unbounded) }
+            guard let r = await Self.result(of: run, within: Self.patience, sleep: sleep) else {
+                lingering = c
+                said.append(Said(component: c, text: "brew upgrade \(c.brewName) is still running after 15 minutes. It goes on in the background; the app says here when it ends."))
+                Log.actions.say("brew upgrade \(c.tapName) still running after 15 minutes", failure: true)
+                Task {
+                    let r = await run.value
+                    said.removeAll { $0.component == c }
+                    await conclude(c, r, before: before, brew: brew)
+                    lingering = nil
+                }
+                return
+            }
+            await conclude(c, r, before: before, brew: brew)
+        }
+    }
+
+    /// Says what one `brew upgrade` did, and relaunches the app after its own.
+    private func conclude(_ c: Component, _ r: RunResult, before: String, brew: URL) async {
+        let after = await Brew.installed(c, brew: brew, runner: runner)
+        if r.exitCode == 0, !r.timedOut, let after, after != before {
+            said.append(Said(component: c, text: "Updated \(c.title) to \(after)."))
+            Log.actions.say("brew upgrade \(c.tapName): \(before) to \(after)")
+            if c == .menubar { relaunch() }
+        } else if r.exitCode == 0, !r.timedOut {
+            said.append(Said(component: c, text: "Homebrew has no newer \(c.title) than \(before) yet. It reads its taps about once a day; to read them now, run this in Terminal, then press Update again:", command: "brew update"))
+            Log.actions.say("brew upgrade \(c.tapName): still \(before)", failure: true)
+        } else {
+            let last = String(decoding: r.stderr, as: UTF8.self).split(separator: "\n").last.map(String.init) ?? ""
+            let why = r.timedOut ? "it ran for a week" : "exit \(r.exitCode.map(String.init) ?? "none")"
+            said.append(Said(component: c, text: "brew upgrade \(c.brewName) failed (\(why))\(last.isEmpty ? "" : ": " + SafeText.display(last))"))
+            Log.actions.say("brew upgrade \(c.tapName) failed (\(why))", failure: true)
+        }
+    }
+
+    /// The run's result, or nil when it is still running after `limit`: it is left to run.
+    private static func result(of run: Task<RunResult, Never>, within limit: Duration,
+                               sleep: @escaping @Sendable (Duration) async throws -> Void) async -> RunResult? {
+        await withCheckedContinuation { (k: CheckedContinuation<RunResult?, Never>) in
+            let once = Once(k)
+            let timer = Task {
+                do { try await sleep(limit) } catch { return }
+                once.resume(nil)
+            }
+            Task {
+                once.resume(await run.value)
+                timer.cancel()
             }
         }
     }
@@ -179,4 +227,13 @@ final class Updater {
             Task { @MainActor in NSApp.terminate(nil) }
         }
     }
+}
+
+/// A continuation resumed by the first of two racers.
+private final class Once: Sendable {
+    private let k: Mutex<CheckedContinuation<RunResult?, Never>?>
+
+    init(_ k: CheckedContinuation<RunResult?, Never>) { self.k = Mutex(k) }
+
+    func resume(_ r: RunResult?) { k.withLock { $0.take() }?.resume(returning: r) }
 }

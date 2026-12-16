@@ -31,7 +31,7 @@ private struct UpdateNews: View {
                     Spacer(minLength: 8)
                     Button("Update") { Task { await updater.update() } }
                         .controlSize(.small)
-                        .disabled(updater.progress != nil)
+                        .disabled(updater.busy)
                 }
             }
             if let progress = updater.progress {
@@ -43,6 +43,7 @@ private struct UpdateNews: View {
             ForEach(updater.said, id: \.component) { said in
                 Text(said.text).font(.caption).foregroundStyle(.secondary)
                 if let command = said.command { ManualCommand(command: command) }
+                if let link = said.link { Link(link.absoluteString, destination: link).font(.caption) }
             }
         }
     }

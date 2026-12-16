@@ -35,6 +35,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
+    /// Quitting while an update runs brew, from the menu while the timeline is open or from the
+    /// system, asks first: the popover's Quit waits for it instead.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard updater.busy else { return .terminateNow }
+        let alert = AlertText.Alert(title: "An update is running",
+                                    message: "Homebrew is still updating. Quitting now can stop it partway; the popover says when it is done.",
+                                    confirm: "Quit Anyway")
+        return Confirm.ask(alert) ? .terminateNow : .terminateCancel
+    }
+
     /// Opening the app from Finder or Spotlight while it runs: the menu bar extra may be hidden.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showTimeline()

@@ -43,7 +43,7 @@ struct PopoverView: View {
         let model = host.map(store.popover(host:)) ?? store.popover
         let here: PopoverModel.Live? = if host == nil, case .live(let l) = model.body { l } else { nil }
         PopoverStack(cap: PopoverModel.maxHeight(on: screen ?? windowScreen ?? NSScreen.main)) {
-            HeaderView(model: model, openTimeline: openTimeline, host: host) { store.shownHost = nil }
+            HeaderView(model: model, openTimeline: openTimeline, host: host, updating: updater?.busy == true) { store.shownHost = nil }
             if let host { HostLine(store: store, host: host) } else if let updater { UpdateLine(updater: updater) }
             ScrollViewReader { proxy in
                 ScrollView { VStack(alignment: .leading, spacing: 0) { content(model, host: host, here: here, proxy: proxy) } }

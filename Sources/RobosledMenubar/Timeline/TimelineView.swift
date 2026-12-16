@@ -62,6 +62,8 @@ struct TimelineView: View {
                     Circle().fill(.green).frame(width: 7, height: 7)
                     Text("Live")
                 }
+                .fixedSize()
+                .padding(.horizontal, 8)
                 .accessibilityElement(children: .combine)
                 .help("Following now; scroll sideways to go back")
             } else {

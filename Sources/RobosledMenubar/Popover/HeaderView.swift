@@ -7,6 +7,8 @@ struct HeaderView: View {
     let openTimeline: () -> Void
     /// Another machine's detail: its name, and a way back.
     var host: String?
+    /// An update runs brew: quitting now could stop it partway.
+    var updating = false
     var back: () -> Void = {}
     @Environment(\.openSettings) private var openSettings
 
@@ -41,7 +43,8 @@ struct HeaderView: View {
                         NSApp.activate()
                     }
                     Divider()
-                    Button("Quit robosled") { NSApp.terminate(nil) }
+                    Button(updating ? "Quit robosled (an update is running)" : "Quit robosled") { NSApp.terminate(nil) }
+                        .disabled(updating)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }

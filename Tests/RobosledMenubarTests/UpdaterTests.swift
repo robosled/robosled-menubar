@@ -6,7 +6,8 @@ import Testing
 
 /// GitHub stubbed at the fetch, `brew` a real executable the real runner starts: a script in a
 /// directory of its own that records every call, answers `list` with the version in `has-NAME`,
-/// and on `upgrade` exits with `upgrade-exit` and, after a success, writes `upgrade-to` there.
+/// and on `upgrade`, once `go` is there, exits with `upgrade-exit` and, after a success, writes
+/// `upgrade-to` there.
 private final class UpdateRig: Sendable {
     let dir: URL
     let fetches = Mutex<[URL]>([])
@@ -18,7 +19,7 @@ private final class UpdateRig: Sendable {
     let relaunched = Mutex(0)
 
     init(robosled: String = "v1.1.0", menubar: String = "v0.5.0", brewHas: [String: String] = [:],
-         upgradeExit: Int = 0, upgradeTo: String? = "2.0.0") throws {
+         upgradeExit: Int = 0, upgradeTo: String? = "2.0.0", upgradeWaits: Bool = false) throws {
         dir = FileManager.default.temporaryDirectory.appending(path: "updater-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: dir.appending(path: "bin"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: dir.appending(path: "Applications/Robosled.app"), withIntermediateDirectories: true)
@@ -27,6 +28,7 @@ private final class UpdateRig: Sendable {
         for (name, version) in brewHas { try version.write(to: dir.appending(path: "bin/has-\(name)"), atomically: true, encoding: .utf8) }
         try "\(upgradeExit)".write(to: dir.appending(path: "bin/upgrade-exit"), atomically: true, encoding: .utf8)
         if let upgradeTo { try upgradeTo.write(to: dir.appending(path: "bin/upgrade-to"), atomically: true, encoding: .utf8) }
+        if !upgradeWaits { try "".write(to: dir.appending(path: "bin/go"), atomically: true, encoding: .utf8) }
         try """
         #!/bin/sh
         d="$(dirname "$0")"
@@ -38,6 +40,7 @@ private final class UpdateRig: Sendable {
                 [ -f "$d/has-$name" ] || { echo "Error: No such keg" >&2; exit 1; }
                 echo "$name $(cat "$d/has-$name")"; exit 0 ;;
             upgrade)
+                while [ ! -f "$d/go" ]; do sleep 0.05; done
                 code=$(cat "$d/upgrade-exit")
                 [ "$code" = 0 ] || { echo "upgrade failed here" >&2; exit "$code"; }
                 [ -f "$d/upgrade-to" ] && cp "$d/upgrade-to" "$d/has-$name"
@@ -57,6 +60,8 @@ private final class UpdateRig: Sendable {
         ((try? String(contentsOf: dir.appending(path: "bin/calls"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
     }
     var fetched: Int { fetches.withLock { $0.count } }
+    /// Lets a waiting `upgrade` go on.
+    func go() throws { try "".write(to: dir.appending(path: "bin/go"), atomically: true, encoding: .utf8) }
 
     var fetch: Fetch {
         Fetch { url in
@@ -67,13 +72,16 @@ private final class UpdateRig: Sendable {
         }
     }
 
-    @MainActor func updater(robosledAt: URL? = nil, app: Version? = Version(0, 4, 0), defaults: UserDefaults? = nil, brewFound: Bool = true) async -> Updater {
+    /// `impatient`: Update's wait for a brew ends at once.
+    @MainActor func updater(robosledAt: URL? = nil, app: Version? = Version(0, 4, 0), defaults: UserDefaults? = nil, brewFound: Bool = true,
+                            impatient: Bool = false) async -> Updater {
         let answers = Runner { _, _, _, _ in RunResult(exitCode: 0, stdout: Data("robosled 1.0.0 (protocol formats: 8)".utf8)) }
         let binary = await RobosledBinary.probe(robosledAt ?? dir.appending(path: "bin/robosled"), runner: answers)
         return Updater(
             fetch: fetch, runner: .process, defaults: defaults,
             clock: { self.clock.now },
             sleep: { d in
+                if impatient, d == Updater.patience { return }
                 self.sleeps.withLock { $0.append(d) }
                 try await Task.sleep(for: .seconds(3600))
             },
@@ -234,13 +242,17 @@ private final class UpdateRig: Sendable {
         let updater = await rig.updater()
         await updater.check()
         await updater.update()
-        #expect(updater.said.map(\.text) == ["Homebrew has no newer robosled than 1.0.0 yet; try again later.",
-                                            "Homebrew has no newer menu bar than 0.4.0 yet; try again later."])
+        // Homebrew reads its taps about once a day: brew update reads them now.
+        // Mutation: drop the command; red.
+        let words = "It reads its taps about once a day; to read them now, run this in Terminal, then press Update again:"
+        #expect(updater.said == [Updater.Said(component: .robosled, text: "Homebrew has no newer robosled than 1.0.0 yet. " + words, command: "brew update"),
+                                 Updater.Said(component: .menubar, text: "Homebrew has no newer menu bar than 0.4.0 yet. " + words, command: "brew update")])
         #expect(rig.relaunched.withLock { $0 } == 0)
     }
 
-    // Not installed with Homebrew: nothing is upgraded, and the command to run is shown.
-    // Mutation: treat a failed brew list as installed; red.
+    // Not installed with Homebrew: nothing is upgraded, and the command to run is shown; for the
+    // app, installed from the zip, its release page, as `brew install --cask` refuses an app it
+    // did not install. Mutation: treat a failed brew list as installed; red.
     @Test func otherInstallsShowTheCommand() async throws {
         let rig = try UpdateRig()
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -251,8 +263,8 @@ private final class UpdateRig: Sendable {
         #expect(updater.said == [
             Updater.Said(component: .robosled, text: "To update robosled, run in Terminal:",
                          command: "curl -fsSL https://raw.githubusercontent.com/robosled/robosled/main/install.sh | sh"),
-            Updater.Said(component: .menubar, text: "To update menu bar, run in Terminal:",
-                         command: "brew install --cask robosled/tap/robosled-menubar"),
+            Updater.Said(component: .menubar, text: "To update the menu bar, download the zip from its release page and put the Robosled.app in it in place of this one:",
+                         link: URL(string: "https://github.com/robosled/robosled-menubar/releases/latest")),
         ])
         #expect(rig.relaunched.withLock { $0 } == 0)
     }
@@ -274,7 +286,7 @@ private final class UpdateRig: Sendable {
         let updater = await rig.updater(brewFound: false)
         await updater.check()
         await updater.update()
-        #expect(rig.calls.isEmpty && updater.said.allSatisfy { $0.command != nil } && updater.said.count == 2)
+        #expect(rig.calls.isEmpty && updater.said.allSatisfy { $0.command != nil || $0.link != nil } && updater.said.count == 2)
     }
 
     // A failed upgrade is said, with brew's last line, and the app does not relaunch.
@@ -286,6 +298,28 @@ private final class UpdateRig: Sendable {
         #expect(updater.said.map(\.text) == ["brew upgrade robosled failed (exit 1): upgrade failed here",
                                             "brew upgrade robosled-menubar failed (exit 1): upgrade failed here"])
         #expect(rig.relaunched.withLock { $0 } == 0)
+    }
+
+    // A brew still running after the wait is said so and left running: no signal, and Quit and
+    // Update stay off until it ends, then what it did is said. The app's own upgrade waits for it.
+    // Mutation: await the run whatever the wait (no race); `update()` never returns before `go`, red.
+    // Mutation: clear `lingering` when the wait ends; `busy` is false while brew runs, red.
+    @Test(.timeLimit(.minutes(1))) func aSlowBrewIsLeftToFinish() async throws {
+        let rig = try UpdateRig(brewHas: ["robosled": "1.0.0", "robosled-menubar": "0.4.0"], upgradeWaits: true)
+        let updater = await rig.updater(impatient: true)
+        await updater.check()
+        await updater.update()
+        #expect(updater.said.map(\.text) == ["brew upgrade robosled is still running after 15 minutes. It goes on in the background; the app says here when it ends."])
+        #expect(updater.busy && updater.progress == nil && updater.lingering == .robosled)
+        await updater.update()
+        // The wait ended at once, perhaps before brew started: give it time to show up.
+        await waitFor { rig.calls.count == 2 }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(rig.calls == ["list --versions --formula robosled", "upgrade --formula --no-ask robosled/tap/robosled"])
+        try rig.go()
+        await waitFor { !updater.busy }
+        #expect(updater.said.map(\.text) == ["Updated robosled to 2.0.0."])
+        #expect(rig.calls.last == "list --versions --formula robosled")
     }
 
     // A development build of the app is offered nothing.

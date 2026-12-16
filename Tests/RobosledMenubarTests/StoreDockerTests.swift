@@ -75,7 +75,7 @@ import Testing
         let m = DockerModel(store.dockerShown)
         #expect(m.bar.map(\.kind) == [.containers, .vm] && m.bar.reduce(0) { $0 + $1.mib } == 16494)
         let lines = [m.onMac, m.freeInVM, m.note].compactMap { $0 } + m.bar.map(\.text)
-        #expect(lines == ["On the Mac 16.1 GiB of a 15.6 GiB VM", "14.4 GiB free in the VM", "containers 1.3 GiB", "the VM itself 14.8 GiB"])
+        #expect(lines == ["On the Mac 16.1 GiB, more than its 15.6 GiB VM", "14.4 GiB free in the VM", "containers 1.3 GiB", "the VM itself 14.8 GiB"])
     }
 
     // Mutation: say the age from 0 s (`>= 0`); the fresh reading carries "0 s ago", red.
