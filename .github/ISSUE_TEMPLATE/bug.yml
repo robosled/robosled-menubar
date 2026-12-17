@@ -26,7 +26,17 @@ body:
     id: macos
     attributes:
       label: macOS version
-      description: For example "macOS 26.2". Installed with Homebrew or from the release's zip?
+      description: For example "macOS 26.2".
+    validations:
+      required: true
+  - type: dropdown
+    id: installed-from
+    attributes:
+      label: Installed from
+      options:
+        - Homebrew cask
+        - The release's zip
+        - Built from source
     validations:
       required: true
   - type: textarea

@@ -95,14 +95,16 @@ by default, offered once the app runs from `/Applications`.
 - macOS 26 or later on Apple silicon only: the release is built for arm64 and declares macOS 26 as
   its minimum. There is no app for Linux or Windows; a Linux machine can be watched from the Mac
   over `ssh` (see [Other machines](#other-machines)).
-- Memory only. It shows no CPU, network, disk, battery or temperature readings.
-- Docker's VM is read only on Docker Desktop's Docker VMM backend, with robosled 0.15 or later. On
+- Memory only. It shows no CPU, network, disk, battery or temperature readings; the one CPU fact
+  is robosled's own, a job marked idle once it has used next to no CPU for 30 minutes.
+- With robosled 0.15 or later, Docker's VM is read only on Docker Desktop's Docker VMM backend: on
   Apple Virtualization or QEMU the Docker block says so and gives no figure for the VM. OrbStack
   and Colima are not read.
 - On another machine, what outside robosled is made of is what `ps` gives: memory in RAM only, no
   compressed or swapped memory; on Linux, processes are listed by name, not grouped into apps.
-- It frees no memory by itself and changes no setting of Docker or macOS. Quitting an app outside
-  robosled and stopping a job happen only when you press them, and ask first.
+- It frees no memory by itself and changes no setting of Docker. Its only mark on macOS's settings
+  is the Login Items entry, when you turn launch at login on. Quitting an app outside robosled and
+  stopping a job happen only when you press them, and ask first.
 
 ## Install
 
@@ -238,9 +240,10 @@ later. See [Requirements](#requirements).
 
 ### Does it show swap and compressed memory?
 
-Yes. Swap is a line under the memory bar, the compressor's RAM is a block of its own, and each app
-outside robosled shows its compressed memory, which includes what of it is in swap, as macOS does
-not say per app what is in RAM and what is on disk.
+Yes. Swap is a line under the memory bar, the RAM macOS's compressor occupies is part of the
+outside robosled block, after its apps, and each app outside robosled shows its compressed memory,
+which includes what of it is in swap, as macOS does not say per app what is in RAM and what is on
+disk.
 
 ### Why does my Mac freeze when several coding agents run builds or tests at once?
 
@@ -259,7 +262,8 @@ The app never changes Docker's settings.
 ### Can I watch other Macs or Linux machines?
 
 Yes, over `ssh`. List the host names in Settings, Machines; each needs key login without a prompt
-and robosled 0.14 or later there. See [Other machines](#other-machines).
+and robosled on it. With robosled 0.14 or later there every action works; an older one is still
+read, and says "update it" to an action it does not know. See [Other machines](#other-machines).
 
 ### Can I stop, reorder or start jobs from the menu bar?
 
@@ -276,8 +280,9 @@ stop it. `brew` downloads only when you press Update, and other machines are rea
 
 ### Does it run on Intel Macs or on macOS before 26?
 
-No. It needs macOS 26 or later on Apple silicon. Another machine you watch over `ssh` can be any
-Mac or Linux machine that runs robosled 0.14 or later.
+No. It needs macOS 26 or later on Apple silicon. A machine you watch over `ssh` needs robosled,
+which ships for Apple silicon Macs and for Linux on x86_64 and arm64, so an Intel Mac cannot be
+watched either.
 
 ## License
 
