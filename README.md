@@ -1,6 +1,16 @@
 # robosled-menubar
 
-A macOS menu bar app for [robosled](https://github.com/robosled/robosled).
+[![CI](https://github.com/robosled/robosled-menubar/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/robosled/robosled-menubar/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/robosled/robosled-menubar?sort=semver)](https://github.com/robosled/robosled-menubar/releases/latest)
+[![runs on: macOS 26+ · Apple silicon](https://img.shields.io/badge/runs%20on-macOS%2026%2B%20%C2%B7%20Apple%20silicon-blue)](#requirements)
+[![notarised: Developer ID](https://img.shields.io/badge/notarised-Developer%20ID-blue)](#verify-the-download)
+[![License: MIT](https://img.shields.io/github/license/robosled/robosled-menubar)](LICENSE)
+
+robosled-menubar shows, in the macOS menu bar, what [robosled](https://github.com/robosled/robosled)
+runs and queues and where the Mac's memory goes, for people who run several coding agents' builds
+and tests through robosled, the memory-aware queue.
+
+<img src="docs/img/popover.png" width="440" alt="The robosled popover under its menu bar icon: 37 GiB of 48 GiB RAM in use, and a memory bar split into outside robosled 34.2 GiB, Docker 2.8 GiB, robosled reserved 8.0 GiB and free for robosled 3.0 GiB; the watchdog allowed to stop a job; three running jobs, pytest, go test and tsc, each with its used, peak and reserved memory and run time; two waiting jobs in order, e2e that needs 6 GiB with 2.9 GiB free and xcodebuild that waits its turn; the Outside robosled and Docker rows; and the last 30 minutes as a timeline.">
 
 robosled has no daemon and no window of its own. This app watches one machine's robosled from the
 menu bar and shows:
@@ -77,6 +87,24 @@ The app finds `robosled` in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin
 own `PATH`. In Settings it can be pointed at another binary, and, for development, at another state
 directory, which it passes to robosled as `ROBOSLED_STATE_DIR`. Launch at login is a setting, off
 by default, offered once the app runs from `/Applications`.
+
+## Limits: what it does not do
+
+- It needs robosled. It shows robosled's queue and memory and acts only through robosled's
+  commands; without a robosled it has nothing to show.
+- macOS 26 or later on Apple silicon only: the release is built for arm64 and declares macOS 26 as
+  its minimum. There is no app for Linux or Windows; a Linux machine can be watched from the Mac
+  over `ssh` (see [Other machines](#other-machines)).
+- Memory only. It shows no CPU, network, disk, battery or temperature readings; the one CPU fact
+  is robosled's own, a job marked idle once it has used next to no CPU for 30 minutes.
+- With robosled 0.15 or later, Docker's VM is read only on Docker Desktop's Docker VMM backend: on
+  Apple Virtualization or QEMU the Docker block says so and gives no figure for the VM. OrbStack
+  and Colima are not read.
+- On another machine, what outside robosled is made of is what `ps` gives: memory in RAM only, no
+  compressed or swapped memory; on Linux, processes are listed by name, not grouped into apps.
+- It frees no memory by itself and changes no setting of Docker. Its only mark on macOS's settings
+  is the Login Items entry, when you turn launch at login on. Quitting an app outside robosled and
+  stopping a job happen only when you press them, and ask first.
 
 ## Install
 
@@ -178,6 +206,83 @@ Text from the state directory, such as hold and ticket names (which carry part o
 reasons, is logged with its control and invisible characters escaped, after the app's own facts, so
 the system's cut of a long line takes the name, not the facts. For robosled's own side, run
 `robosled doctor`.
+
+## How it compares
+
+As of 0.4.1 (December 2026):
+
+- **Activity Monitor**, built into macOS, lists every process with its memory and compressed
+  memory, and has CPU, energy, disk and network tabs. It does not know robosled's jobs: what waits
+  and why, what each job reserves, or which job the watchdog would stop. robosled-menubar shows
+  memory only, from the menu bar, split the way robosled sees it, and its per-app compressed
+  memory is the figure Activity Monitor's Compressed Memory column shows. For anything other than
+  memory, or for one process among all of them, Activity Monitor is the better tool.
+- **General menu bar system monitors** show system-wide CPU, memory, network, disk and sensor
+  readings. They do not read robosled's queue and cannot stop, reorder or start a job. Without
+  robosled, or for those other readings, one of them is the better choice.
+- **`robosled status`** in a terminal gives the same queue as text, once per call. The app keeps it
+  live, adds what outside robosled is made of and the timeline, and puts robosled's actions one
+  click away.
+
+## FAQ
+
+### How do I see which app is using my Mac's memory from the menu bar?
+
+Open the popover. With robosled installed, the Outside robosled block lists the four largest apps,
+then Other, then the RAM macOS's compressor occupies; opened, it shows each app's memory in RAM and
+its compressed memory. See [the top of this README](#robosled-menubar).
+
+### Does it work without robosled?
+
+No. The app is robosled's front end: it reads `robosled status --json` and acts through robosled's
+own commands. Install robosled first (`brew install robosled/tap/robosled`); the app needs 0.8.0 or
+later. See [Requirements](#requirements).
+
+### Does it show swap and compressed memory?
+
+Yes. Swap is a line under the memory bar, the RAM macOS's compressor occupies is part of the
+outside robosled block, after its apps, and each app outside robosled shows its compressed memory,
+which includes what of it is in swap, as macOS does not say per app what is in RAM and what is on
+disk.
+
+### Why does my Mac freeze when several coding agents run builds or tests at once?
+
+Usually because their commands together need more memory than the Mac has, and macOS compresses
+and swaps until everything slows down. robosled starts each command only when the memory that
+command needed before is free, and this app shows what runs, what waits and why. See
+[robosled](https://github.com/robosled/robosled).
+
+### How much memory is Docker Desktop's VM using on my Mac?
+
+On Docker Desktop's Docker VMM backend, the Docker block shows how much of the VM is on the Mac and
+the VM's size, read by robosled 0.15 or later. On Apple Virtualization or QEMU it says the VM is not
+read there and recommends Docker VMM, which gives memory back to the Mac soon after containers end.
+The app never changes Docker's settings.
+
+### Can I watch other Macs or Linux machines?
+
+Yes, over `ssh`. List the host names in Settings, Machines; each needs key login without a prompt
+and robosled on it. With robosled 0.14 or later there every action works; an older one is still
+read, and says "update it" to an action it does not know. See [Other machines](#other-machines).
+
+### Can I stop, reorder or start jobs from the menu bar?
+
+Yes. From the popover you can withdraw, reorder, start now, mark and stop jobs, set a running job's
+reserve and switch the watchdog, here or on another machine, each through robosled's own commands.
+Withdrawing, stopping and quitting an app always ask first.
+
+### Does it send anything over the network?
+
+Only the update check: once a day it asks api.github.com, without an account, for the latest
+releases of robosled and of the app. Turn off "Check for updates daily" in Settings, Updates, to
+stop it. `brew` downloads only when you press Update, and other machines are read over your own
+`ssh`. See [Updates](#updates).
+
+### Does it run on Intel Macs or on macOS before 26?
+
+No. It needs macOS 26 or later on Apple silicon. A machine you watch over `ssh` needs robosled,
+which ships for Apple silicon Macs and for Linux on x86_64 and arm64, so an Intel Mac cannot be
+watched either.
 
 ## License
 
