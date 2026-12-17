@@ -6,11 +6,20 @@
 [![notarised: Developer ID](https://img.shields.io/badge/notarised-Developer%20ID-blue)](#verify-the-download)
 [![License: MIT](https://img.shields.io/github/license/robosled/robosled-menubar)](LICENSE)
 
+![Robosled: a hooded robot with a stopwatch drives a sled loaded with build jobs, pulled by a server, a laptop and a tiny machine.](docs/img/header.svg)
+
 robosled-menubar shows, in the macOS menu bar, what [robosled](https://github.com/robosled/robosled)
 runs and queues and where the Mac's memory goes, for people who run several coding agents' builds
 and tests through robosled, the memory-aware queue.
 
 <img src="docs/img/popover.png" width="440" alt="The robosled popover under its menu bar icon: 37 GiB of 48 GiB RAM in use, and a memory bar split into outside robosled 34.2 GiB, Docker 2.8 GiB, robosled reserved 8.0 GiB and free for robosled 3.0 GiB; the watchdog allowed to stop a job; three running jobs, pytest, go test and tsc, each with its used, peak and reserved memory and run time; two waiting jobs in order, e2e that needs 6 GiB with 2.9 GiB free and xcodebuild that waits its turn; the Outside robosled and Docker rows; and the last 30 minutes as a timeline.">
+
+What robosled itself does, in about 30 s:
+
+![Animated explainer, about 30 s, with illustrative machines and numbers: eight agents on a 24 GB Mac hand their test runs to Robosled; a run starts on this Mac when its memory fits, and otherwise waits here first; while it waits, a label opted in as "anywhere" is offered to a Mac mini, a Linux box and a Windows PC (WSL2), and another machine takes it only if it has the program it needs and room; labels stay local by default, so e2e waits on this Mac; a short run that ends before the head of the line could start goes first; the watchdog, on by default, stops a new run that grows far past its reservation while swap fills, and it runs again from its place in line; a higher reserve sends new runs to the other machines.](https://raw.githubusercontent.com/robosled/robosled/main/docs/img/explainer.gif)
+
+The longer explainer (68 s), with the peer pool, the custom reserve and this menu bar app, is
+[on YouTube](https://youtu.be/mtUuQ9Q42r4).
 
 robosled has no daemon and no window of its own. This app watches one machine's robosled from the
 menu bar and shows:
