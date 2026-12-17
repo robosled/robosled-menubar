@@ -1,0 +1,29 @@
+name: Feature request
+description: Propose a change to what the app shows or does.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The app shows what robosled reports and acts only through robosled's commands. A change to
+        what robosled does belongs in [robosled's issues](https://github.com/robosled/robosled/issues).
+        Describe the problem before the solution.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to see or do, and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: What you would like the menu bar, the popover or Settings to show or do.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Including doing nothing, or doing it with `robosled` in a terminal.

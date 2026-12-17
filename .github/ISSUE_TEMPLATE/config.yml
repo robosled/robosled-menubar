@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/robosled/robosled-menubar/security/advisories/new
+    about: Report it privately, never in a public issue. SECURITY.md has the details.
+  - name: A problem in robosled itself
+    url: https://github.com/robosled/robosled/issues/new/choose
+    about: The queue, the watchdog or `robosled` commands. The app only shows what robosled reports.

@@ -1,0 +1,63 @@
+name: Bug report
+description: Something the app showed or did that the README says it should not.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Before pasting a log or `robosled status`, read it: they can carry the
+        `ssh` host names of your other machines, job labels taken from your commands, and paths
+        with your user name. Replace what you would rather keep private.
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: In Settings, or Get Info on `Robosled.app`.
+    validations:
+      required: true
+  - type: input
+    id: robosled-version
+    attributes:
+      label: robosled version
+      description: Output of `robosled version`.
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      description: For example "macOS 26.2". Installed with Homebrew or from the release's zip?
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What the popover or Settings showed, or what an action did. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence that shows it.
+  - type: textarea
+    id: log
+    attributes:
+      label: The app's log
+      description: |
+        Output of `/usr/bin/log show --predicate 'subsystem == "io.github.robosled.menubar"' --last 1d --style compact`
+        (the full path: in zsh a bare `log` fails), trimmed to the time of the problem.
+      render: text
+  - type: textarea
+    id: status
+    attributes:
+      label: Output of `robosled status --json`
+      description: Taken while the problem is visible, if you can.
+      render: json
