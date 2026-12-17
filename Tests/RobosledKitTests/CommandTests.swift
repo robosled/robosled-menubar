@@ -57,7 +57,7 @@ private let idB = RobosledID("01794600000000000000-0000041010-000001")!
     }
 }
 
-@Suite struct TransportTests {
+@Suite(.timeLimit(.minutes(1))) struct TransportTests {
     // The host is the person's setting and goes after `--`: `ssh` takes `-oProxyCommand=x` as a
     // host name and refuses it (255, "hostname contains invalid characters").
     // Mutation: drop the `--`; the host reads as an option, red. Mutation: quote the remote string

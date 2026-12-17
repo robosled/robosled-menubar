@@ -9,7 +9,7 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
      "headroom_mib": 49152 - outside, "room_mib": 0, "outside_mib": outside, "outside_pct": outside * 100 / 49152]
 }
 
-@MainActor @Suite struct ReserveTests {
+@MainActor @Suite(.timeLimit(.minutes(1))) struct ReserveTests {
     // Mutation: show the reserve's figure at 0 too; the line reads "0.0 GiB · 0 %", red. Mutation:
     // show it from a robosled without `reserve_pct` (`Optional(… ?? 0)`); the older reading has a line, red.
     @Test func thePopoversLine() async {

@@ -253,7 +253,7 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
     }
 }
 
-@Suite struct DockerSourceTests {
+@Suite(.timeLimit(.minutes(1))) struct DockerSourceTests {
     private func recorder() -> Recorder { Recorder(RunResult(exitCode: 0, stdout: try! Fixture.data("docker-ok.json"))) }
 
     private func at(_ s: Double) -> Date { Date(timeIntervalSince1970: 1_000_000 + s) }
@@ -305,7 +305,7 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
 /// A robosled that does not know `--docker` prints its usage on stderr, which the app does not
 /// keep, and exits 64 with nothing on stdout. The app passes no argument that could earn a usage
 /// error but that one.
-@Suite struct DockerUnsupportedTests {
+@Suite(.timeLimit(.minutes(1))) struct DockerUnsupportedTests {
     private let usageError = RunResult(exitCode: 64)
 
     // Mutation: leave 64 to `.failed`; the section then shows a note, red.

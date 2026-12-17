@@ -50,7 +50,7 @@ private func facts(_ exe: URL, startS: Int64 = admittedS, arguments: [String] = 
     ProcessFacts(executable: FileID(exe)!, startSeconds: startS, arguments: arguments)
 }
 
-@Suite struct StopTests {
+@Suite(.timeLimit(.minutes(1))) struct StopTests {
     // Mutation: return `.ready` for a missing hold (skip the lookup); nothing is gone, red.
     @Test func aHoldThatEndedIsGoneAndNothingIsSignalled() async throws {
         let b = try Binary()
@@ -192,7 +192,7 @@ private final class Click: Sendable {
 }
 
 /// The R5 order: check, ask, check again, compare with what was shown, read the facts, send.
-@Suite struct StopOrderTests {
+@Suite(.timeLimit(.minutes(1))) struct StopOrderTests {
     // Mutation: check again before asking (the second `prepareStop` above `ask`); the question
     // comes after two `status` runs, red. Mutation: skip the second check (`let checked = shown`);
     // one `status` run in all, red.
@@ -330,7 +330,7 @@ private final class Click: Sendable {
     }
 }
 
-@Suite struct CancelTests {
+@Suite(.timeLimit(.minutes(1))) struct CancelTests {
     private let id = "01794508102858434000-0000092767-000001"
     private var cid: RobosledID { RobosledID(id)! }
 
@@ -385,19 +385,20 @@ private final class Click: Sendable {
     }
 }
 
-@Suite struct ProcessInspectorTests {
+@Suite(.timeLimit(.minutes(1))) struct ProcessInspectorTests {
     // Mutation: skip the padding NULs after the exec path; the first argument reads empty, red.
     @Test func aChildOfOursHasItsOwnFacts() throws {
         let p = Process()
         p.executableURL = URL(filePath: "/bin/cat")
         p.arguments = ["-", "a b", ""]
         p.standardInput = Pipe()
+        let before = Int64(Date().timeIntervalSince1970)
         try p.run()
         defer { p.terminate(); p.waitUntilExit() }
         let f = try #require(DarwinProcessInspector().facts(p.processIdentifier))
         #expect(f.arguments == ["/bin/cat", "-", "a b", ""])
         #expect(f.executable == FileID(URL(filePath: "/bin/cat")))
-        #expect(abs(f.startSeconds - Int64(Date().timeIntervalSince1970)) <= 5)
+        #expect((before...Int64(Date().timeIntervalSince1970)).contains(f.startSeconds))
     }
 
     // The S1 case: a process started from a path, that path then a link to another file. Mutation:
@@ -424,20 +425,19 @@ private final class Click: Sendable {
         #expect(DarwinProcessInspector().facts(p.processIdentifier)?.executable == running)
     }
 
-    // The S3 case: perl's own facts until it execs, then none. Mutation: skip every NUL after the exec
-    // path; the empty `argv[0]` is lost and the environment's first string reads as the last argument, red.
-    @Test func anEmptyFirstArgumentLeavesTheFactsUnread() async throws {
-        let p = Process()
-        (p.executableURL, p.arguments, p.environment) = (URL(filePath: "/usr/bin/perl"), ["-e", #"exec {"/bin/sleep"} "", "30""#], ["PROBE_SECRET": "x"])
+    // The S3 case: no facts once perl has exec'd a program with an empty first argument; that `cat`
+    // sends back what it is sent says the exec is done. Synchronous, so `waitUntilExit` runs on the
+    // thread that started the process. Mutation: skip every NUL after the exec path; the empty
+    // `argv[0]` is lost and the environment's first string reads as the argument, red.
+    @Test func anEmptyFirstArgumentLeavesTheFactsUnread() throws {
+        let (p, input, output) = (Process(), Pipe(), Pipe())
+        (p.executableURL, p.arguments, p.environment) = (URL(filePath: "/usr/bin/perl"), ["-e", #"exec {"/bin/cat"} """#], ["PROBE_SECRET": "x"])
+        (p.standardInput, p.standardOutput) = (input, output)
         try p.run()
-        defer { p.terminate(); p.waitUntilExit() }
-        var shown: [String] = []
-        for _ in 0..<100 {
-            guard let f = DarwinProcessInspector().facts(p.processIdentifier) else { break }
-            shown += f.arguments
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(DarwinProcessInspector().facts(p.processIdentifier) == nil && !shown.contains("PROBE_SECRET=x"))
+        defer { try? input.fileHandleForWriting.close(); p.waitUntilExit() }
+        try input.fileHandleForWriting.write(contentsOf: Data("r".utf8))
+        #expect(output.fileHandleForReading.readData(ofLength: 1) == Data("r".utf8))
+        #expect(DarwinProcessInspector().facts(p.processIdentifier) == nil)
     }
 
     // Mutation: drop the second read of the start time (`start(pid) == before`); the file and

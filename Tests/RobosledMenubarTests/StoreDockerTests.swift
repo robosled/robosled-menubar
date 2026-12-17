@@ -6,7 +6,7 @@ import Testing
 
 /// The rule that `status --docker` is asked only while the popover or the timeline is open lives
 /// in `Store.ingest`, so it is tested there, over a fake `robosled`.
-@MainActor @Suite struct StoreDockerTests {
+@MainActor @Suite(.timeLimit(.minutes(1))) struct StoreDockerTests {
     private final class Count: Sendable {
         private let n = Mutex(0)
         func add() { n.withLock { $0 += 1 } }
@@ -57,7 +57,7 @@ import Testing
 }
 
 /// The Docker block and the main bar's Docker part over a container job's document.
-@MainActor @Suite struct DockerBlockTests {
+@MainActor @Suite(.timeLimit(.minutes(1))) struct DockerBlockTests {
     private func store() async -> (FakeRobosled, Store) {
         let fake = FakeRobosled("v2-docker")
         fake.answerDocker("docker-ok.json")

@@ -82,7 +82,10 @@ jobs:
       - name: Build
         run: swift build -c release
 
+      # Every test that waits has a one-minute time limit; this bounds a hang that a time limit
+      # cannot interrupt (a test blocked in a system call), well short of the job's 30 minutes.
       - name: Test
+        timeout-minutes: 10
         run: swift test
 
       - name: Bundle and verify the signature

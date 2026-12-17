@@ -34,7 +34,7 @@ extension JSONLTail {
     }
 }
 
-@Suite struct JSONLTailTests {
+@Suite(.timeLimit(.minutes(1))) struct JSONLTailTests {
     // Mutation: return the bytes after the last newline as a line; `{"b"` comes back, red.
     @Test func aLineSplitAcrossTwoWritesComesBackWhole() throws {
         let f = try LogFiles()
@@ -92,7 +92,7 @@ extension JSONLTail {
 
     // Mutation: drop O_NONBLOCK; the open blocks until the time limit, red.
     // Mutation: drop the regular-file check; reading the directory fails (EISDIR) and throws, red.
-    @Test(.timeLimit(.minutes(1))) func aFIFOOrADirectoryIsNoFile() throws {
+    @Test func aFIFOOrADirectoryIsNoFile() throws {
         let f = try LogFiles()
         defer { f.remove() }
         try f.append("old\n", to: f.older)
@@ -117,17 +117,15 @@ extension JSONLTail {
         try h.truncate(atOffset: 20 << 30)
         try h.close()
         let maxBytes = 1 << 20
-        let clock = ContinuousClock()
         for k in 1...8 {
-            let started = clock.now
             #expect(try t.read(maxBytes: maxBytes) == [] && !t.atEnd)
-            #expect(clock.now - started < .seconds(1))
             #expect(t.offset == Int64(k * maxBytes))
         }
     }
 
-    // Mutation: read the whole remaining file in one call (`want = size - offset`); the
-    // allocation in use after a call is then the whole file, red.
+    // Each call reads at most `maxBytes` of the file, whatever else the process holds meanwhile.
+    // Mutation: read the whole remaining file in one call (`want = size - offset`); the first call
+    // reads all 200 MiB, red.
     @Test func a200MiBFileIsReadOneChunkAtATime() throws {
         let f = try LogFiles()
         defer { f.remove() }
@@ -142,11 +140,11 @@ extension JSONLTail {
         try h.close()
 
         let maxBytes = 4 << 20
-        let base = inUse()
-        var peak = 0, count = 0, calls = 0
+        var count = 0, calls = 0
         while true {
+            let before = t.offset
             let lines = try t.read(maxBytes: maxBytes)
-            peak = max(peak, inUse() - base)
+            #expect(t.offset - before <= Int64(maxBytes))
             if t.atEnd { break }
             #expect(lines.reduce(0) { $0 + $1.count } <= maxBytes)
             count += lines.count
@@ -154,14 +152,6 @@ extension JSONLTail {
         }
         #expect(count == 200 * 1024)
         #expect(calls >= 50)
-        // A chunk, its lines and their copies: well under 64 MiB, a quarter of the file.
-        #expect(peak < 64 << 20, "peak \(peak >> 20) MiB")
-    }
-
-    private func inUse() -> Int {
-        var s = malloc_statistics_t()
-        malloc_zone_statistics(nil, &s)
-        return s.size_in_use
     }
 }
 

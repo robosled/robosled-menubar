@@ -87,7 +87,7 @@ private final class UpdateRig: Sendable {
     }
 }
 
-@MainActor @Suite struct UpdaterTests {
+@MainActor @Suite(.timeLimit(.minutes(1))) struct UpdaterTests {
     // A check reads both repositories' latest releases and offers what is newer. Mutation:
     // compare the menu bar against robosled's release; red.
     @Test func aCheckOffersWhatIsNewer() async throws {
@@ -158,8 +158,8 @@ private final class UpdateRig: Sendable {
     // one read, which both wait for, and the main actor free meanwhile. Mutation: a check that
     // returns while another is under way (the loop then spins on the main actor). That mutant
     // hangs rather than fails: the time limit cannot interrupt a main actor that never yields, so
-    // what ends the run is the CI job's 30-minute timeout.
-    @Test(.timeLimit(.minutes(1))) func checksUnderWayAreShared() async throws {
+    // what ends the run is the CI test step's 10-minute timeout.
+    @Test func checksUnderWayAreShared() async throws {
         let rig = try UpdateRig()
         rig.held.withLock { $0 = true }
         let updater = await rig.updater()

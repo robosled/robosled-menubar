@@ -69,3 +69,9 @@ func script(_ url: URL, _ text: String = "#!/bin/sh\n", mode: Int = 0o755) throw
     try Data(text.utf8).write(to: url)
     try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
 }
+
+/// Waits until `done` holds, with no deadline of its own: a slow runner only waits longer, and the
+/// suite's time limit ends a wait that never ends.
+func eventually(_ done: () -> Bool) async {
+    while !done() && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+}

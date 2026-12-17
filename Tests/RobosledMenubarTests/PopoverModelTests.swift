@@ -77,7 +77,7 @@ final class FakeRobosled: Sendable {
     func running(_ i: Int) -> RunningRow { live!.running[i] }
 }
 
-@MainActor @Suite struct PopoverModelTests {
+@MainActor @Suite(.timeLimit(.minutes(1))) struct PopoverModelTests {
     // Mutation: drop the ask when `trim --to` exits 0; the row shows the old figure before any
     // reading shows the target, red.
     @Test func aReserveStaysPendingUntilAReadingShowsTheTarget() async {
@@ -189,7 +189,7 @@ private struct Screen: ScreenFrames {
     let visibleFrame: CGRect
 }
 
-@MainActor @Suite struct PopoverHeightTests {
+@MainActor @Suite(.timeLimit(.minutes(1))) struct PopoverHeightTests {
     // A 13-inch MacBook Air, 956 points high and 919 below the menu bar, and a larger screen with
     // the Dock at the bottom. Mutation: cap by the whole frame; red. Mutation: a constant cap; red.
     @Test func noTallerThanItsScreensVisibleHeight() {
