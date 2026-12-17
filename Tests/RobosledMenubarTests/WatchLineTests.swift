@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import RobosledMenubar
 
-@MainActor @Suite struct WatchLineTests {
+@MainActor @Suite(.timeLimit(.minutes(1))) struct WatchLineTests {
     private func watch(_ fake: FakeRobosled, _ change: [String: Any]) {
         fake.edit { raw in var w = raw["watch"] as! [String: Any]; w.merge(change) { $1 }; raw["watch"] = w }
     }

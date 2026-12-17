@@ -35,16 +35,19 @@ package struct Runner: Sendable {
     /// `timeout` at most, and once it has exited only until they are empty: what it wrote is in
     /// the pipes by then, so a descendant that keeps one open (an `ssh` connection master, say)
     /// neither extends the run nor holds its result.
-    package static let process = Runner { await spawn($0, $1, $2, $3, spawned: { _ in }) }
+    package static let process = Runner { await spawn($0, $1, $2, $3) }
 
     /// Stdout keeps at most this much; the rest is read and dropped.
     static let outputLimit = 16 << 20
     /// Stderr keeps at most this much, for its first lines; the rest is read and dropped.
     static let errorLimit = 4 << 10
 
+    /// `wait` is the only clock: the timeout, then the second before `SIGKILL`, after which the
+    /// pipes are no longer read. Tests pass their own, and `spawned` to learn the pid.
     static func spawn(
         _ exe: URL, _ args: [String], _ environment: [String: String]?, _ timeout: Duration,
-        spawned: @Sendable (pid_t) -> Void
+        wait: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+        spawned: @Sendable (pid_t) -> Void = { _ in }
     ) async -> RunResult {
         var out: [Int32] = [-1, -1], err: [Int32] = [-1, -1]
         guard pipe(&out) == 0 else { return RunResult(exitCode: -errno) }
@@ -65,17 +68,18 @@ package struct Runner: Sendable {
         }
         spawned(pid)
 
-        let child = Child(pid: pid), outRead = out[0], errRead = err[0], giveUp = ContinuousClock.now + timeout + .seconds(1)
+        let child = Child(pid: pid), outRead = out[0], errRead = err[0]
         Task {
-            try? await Task.sleep(for: timeout)
-            guard child.signal(SIGTERM) else { return }
-            try? await Task.sleep(for: .seconds(1))
+            await wait(timeout)
+            child.signal(SIGTERM)
+            await wait(.seconds(1))
             child.signal(SIGKILL)
+            child.giveUp()
         }
         return await withCheckedContinuation { (k: CheckedContinuation<RunResult, Never>) in
             let join = Join(child: child, continuation: k)
-            Thread.detachNewThread { join.stdout(drain(outRead, exited: { child.exited }, giveUp: giveUp, limit: outputLimit)) }
-            Thread.detachNewThread { join.stderr(drain(errRead, exited: { child.exited }, giveUp: giveUp, limit: errorLimit)) }
+            Thread.detachNewThread { join.stdout(drain(outRead, exited: { child.exited }, gaveUp: { child.gaveUp }, limit: outputLimit)) }
+            Thread.detachNewThread { join.stderr(drain(errRead, exited: { child.exited }, gaveUp: { child.gaveUp }, limit: errorLimit)) }
             Thread.detachNewThread { join.exit(child.reap()) }
         }
     }
@@ -112,9 +116,9 @@ package struct Runner: Sendable {
         return (pid, error)
     }
 
-    /// Reads `fd` to its end, or until `giveUp`, keeping its first `limit` bytes; once `exited()`,
-    /// only what is already in it. The clock is looked at after each read, never before one.
-    static func drain(_ fd: Int32, exited: () -> Bool, giveUp: ContinuousClock.Instant, limit: Int) -> Data {
+    /// Reads `fd` to its end, or until `gaveUp()`, keeping its first `limit` bytes; once `exited()`,
+    /// only what is already in it. `gaveUp` is asked after each read, never before one.
+    static func drain(_ fd: Int32, exited: () -> Bool, gaveUp: () -> Bool, limit: Int) -> Data {
         defer { close(fd) }
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 64 << 10)
@@ -132,7 +136,7 @@ package struct Runner: Sendable {
             } else if n == 0 || errno != EINTR {
                 break
             }
-        } while ContinuousClock.now < giveUp
+        } while !gaveUp()
         return data
     }
 }
@@ -140,7 +144,7 @@ package struct Runner: Sendable {
 /// The child and whether it has exited: no signal is sent once it has, so a reused pid is never hit.
 private final class Child: Sendable {
     let pid: pid_t
-    private let state = Mutex((exited: false, signalled: false))
+    private let state = Mutex((exited: false, signalled: false, gaveUp: false))
 
     init(pid: pid_t) { self.pid = pid }
 
@@ -149,6 +153,10 @@ private final class Child: Sendable {
 
     /// Whether it has exited: everything it wrote is in the pipes by then.
     var exited: Bool { state.withLock { $0.exited } }
+
+    /// Whether its pipes are past reading: a second after the timeout.
+    var gaveUp: Bool { state.withLock { $0.gaveUp } }
+    func giveUp() { state.withLock { $0.gaveUp = true } }
 
     /// Sends `sig`; false when the child had already exited.
     @discardableResult func signal(_ sig: Int32) -> Bool {

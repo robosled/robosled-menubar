@@ -136,17 +136,12 @@ private final class Collected: Sendable {
         Task { for await p in stream { self.got.withLock { $0.append(p.reading) } } }
     }
 
-    func waitFor(_ n: Int, within limit: Duration = .seconds(5)) async throws {
-        try await waitUntil(limit) { got.withLock { $0.count } >= n }
+    func waitFor(_ n: Int) async {
+        await eventually { got.withLock { $0.count } >= n }
     }
 }
 
-private func waitUntil(_ limit: Duration = .seconds(5), _ done: () -> Bool) async throws {
-    let end = ContinuousClock.now + limit
-    while !done() && ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(10)) }
-}
-
-@Suite struct StatusSourceTests {
+@Suite(.timeLimit(.minutes(1))) struct StatusSourceTests {
     // Mutation: end the loop after a reading that is a problem; the second never comes, red.
     @Test func aGoodReadingFollowsAFailedOne() async throws {
         let data = try Fixture.data("status-idle.json")
@@ -155,7 +150,7 @@ private func waitUntil(_ limit: Duration = .seconds(5), _ done: () -> Bool) asyn
         await source.setInterval(.milliseconds(100))
         let got = Collected(), consumer = got.consume(source.readings())
         defer { consumer.cancel() }
-        try await got.waitFor(2)
+        await got.waitFor(2)
         #expect(got.got.withLock { Array($0.prefix(2)) } == [.problem(.failed(exitCode: 70)), .document(try StatusDocument.decode(data), [])])
     }
 
@@ -166,24 +161,26 @@ private func waitUntil(_ limit: Duration = .seconds(5), _ done: () -> Bool) asyn
         let source = fake.source()
         let got = Collected(), consumer = got.consume(source.readings())
         defer { consumer.cancel() }
-        try await waitUntil { fake.stats.withLock { $0.runs } == 1 }
+        await eventually { fake.stats.withLock { $0.runs } == 1 }
         for _ in 0..<5 { await source.readNow() }
-        try await got.waitFor(2)
+        await got.waitFor(2)
         consumer.cancel()
         let stats = fake.stats.withLock { $0 }
         #expect(got.got.withLock { $0.count } == 2 && stats.most == 1 && stats.runs == 2, "\(stats)")
     }
 
-    // Mutation: setInterval does not wake the sleeping loop; the next reading waits 10 s, red.
+    // Mutation: setInterval does not wake the sleeping loop; the next reading waits the hour, past
+    // the time limit, red.
     @Test func aShorterIntervalTakesEffectAtOnce() async throws {
         let data = try Fixture.data("status-idle.json")
         let fake = Scripted([RunResult(exitCode: 0, stdout: data)])
         let source = fake.source()
+        await source.setInterval(.seconds(3600))
         let got = Collected(), consumer = got.consume(source.readings())
         defer { consumer.cancel() }
-        try await got.waitFor(1)
+        await got.waitFor(1)
         await source.setInterval(.milliseconds(50))
-        try await got.waitFor(2, within: .seconds(2))
+        await got.waitFor(2)
         #expect(got.got.withLock { $0.count } >= 2)
     }
 
@@ -217,22 +214,19 @@ private func waitUntil(_ limit: Duration = .seconds(5), _ done: () -> Bool) asyn
 
     // The successor of `ended()`'s `consumed = false`: a consumer cancelled from outside, as a new
     // choice in Settings cancels the store's loop, ends the polling at once, with no run after it.
-    // Mutation: drop both `Task.isCancelled` checks in `next()`; the wait spins to its end and runs
-    // `status` once more for nobody, red. Mutation: drop the cancellation handler around the wait;
-    // the consumer ends only when the 1.5 s are up, red.
+    // Mutation: drop both `Task.isCancelled` checks in `next()`; the wait spins on and the consumer
+    // never ends, red at the time limit. Mutation: drop the cancellation handler around the wait;
+    // the consumer ends only when the hour is up, red at the time limit.
     @Test func aConsumerCancelledFromOutsideEndsThePollingAtOnce() async throws {
         let fake = Scripted([RunResult(exitCode: 0, stdout: try Fixture.data("status-idle.json"))])
         let source = fake.source()
-        await source.setInterval(.milliseconds(1500))
+        await source.setInterval(.seconds(3600))
         let done = Mutex(false)
         let consumer = Task { for await _ in source.readings() {}; done.withLock { $0 = true } }
-        try await waitUntil { fake.stats.withLock { $0.runs } == 1 }
-        let cancelled = ContinuousClock.now
+        await eventually { fake.stats.withLock { $0.runs } == 1 }
         consumer.cancel()
-        try await waitUntil(.seconds(1)) { done.withLock { $0 } }
-        #expect(done.withLock { $0 } && ContinuousClock.now - cancelled < .milliseconds(500))
-        try await Task.sleep(until: cancelled + .seconds(2))
-        #expect(fake.stats.withLock { $0.runs } == 1)
+        await eventually { done.withLock { $0 } }
+        #expect(done.withLock { $0 } && fake.stats.withLock { $0.runs } == 1)
     }
 
     // Mutation: keep the version by path alone (drop `k.stamp == stamp`); the robosled replaced at the same

@@ -2,9 +2,10 @@ import Foundation
 import Synchronization
 import Testing
 
-/// Waits up to 10 s for `done`; given `what`, records an issue if it never holds.
+/// Waits for `done`, with no deadline of its own: a slow runner only waits longer, and the suite's
+/// time limit ends a wait that never ends; given `what`, an issue then says which.
 @MainActor func waitFor(_ what: String? = nil, _ done: () -> Bool) async {
-    for _ in 0..<1000 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
+    while !done() && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
     if let what { #expect(done(), "\(what)") }
 }
 

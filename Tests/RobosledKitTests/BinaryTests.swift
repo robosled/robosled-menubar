@@ -112,7 +112,7 @@ import Testing
     }
 }
 
-@Suite struct ProbeTests {
+@Suite(.timeLimit(.minutes(1))) struct ProbeTests {
     // Mutation: parse as before this fix, the slice from the prefix to " (protocol formats: "; the
     // line with no version builds a reversed range and traps, red (crash).
     @Test(arguments: [
@@ -127,40 +127,59 @@ import Testing
     }
 }
 
-@Suite struct RunnerTests {
+@Suite(.timeLimit(.minutes(1))) struct RunnerTests {
+    // The run's clock is the test's: the timeout comes once the child says it is ready (a timed-out
+    // case) or never (one that ends by itself); the second before SIGKILL is a real one. Nothing is
+    // timed: a leftover the child started must still be running when the result comes back.
     // Mutation: send no SIGTERM; sleep then dies of SIGKILL, so the exit code is 137, not 143, red.
-    // Mutation: send no SIGKILL; the case that ignores SIGTERM runs its 30 s, past the 6 s bound, red.
-    // Mutation: wait for the pipe's EOF however long (drop the give-up); the leftover sleep, which
-    // prints its pid and holds the pipe, keeps the third case 12 s, past the 6 s bound, red.
-    // Mutation: give up only on a child that was signalled (the rule before this one); the child
-    // that exits at once leaves its sleep holding the pipe for 8 s, past the 6 s bound, red.
-    // The bound is loose on purpose: a loaded runner must not turn it red, only a real wait.
+    // Mutation: send no SIGKILL; the case that ignores SIGTERM runs until the time limit, red.
+    // Mutation: once the child has exited, read on until the pipes' end (drop `polled == 0 && done`
+    // in `drain`); the leftover holds them until the time limit kills it, red.
     @Test(arguments: [
-        (["/bin/sleep", "30"], true, 6000, Int32?.some(143)),
-        (["/bin/sh", "-c", "trap '' TERM; exec /bin/sleep 30"], true, 6000, Int32?.some(137)),
-        (["/bin/sh", "-c", "/bin/sleep 12 & echo $!; exec /bin/sleep 30"], true, 6000, Int32?.none),
-        (["/bin/sh", "-c", "/bin/sleep 8 & echo $!; exit 0"], false, 6000, Int32?.none),
+        ("", "exec /bin/sleep 3600", true, Int32?.some(143)),
+        ("trap '' TERM", "exec /bin/sleep 3600", true, Int32?.some(137)),
+        ("/bin/sleep 3600 &", "exec /bin/sleep 3600", true, Int32?.none),
+        ("/bin/sleep 3600 &", "exit 0", false, Int32?.none),
     ])
-    func aTimeoutEndsTheRunAndReapsTheChild(_ command: [String], timedOut: Bool, withinMS: Int, exitCode: Int32?) async throws {
-        let pid = Mutex<pid_t>(0)
-        let clock = ContinuousClock()
-        let started = clock.now
-        let r = await Runner.spawn(URL(filePath: command[0]), Array(command.dropFirst()), nil, .seconds(1)) { p in
-            pid.withLock { $0 = p }
+    func aTimeoutEndsTheRunAndReapsTheChild(_ setup: String, _ end: String, timedOut: Bool, exitCode: Int32?) async throws {
+        let root = try temporaryDirectory()
+        let (ready, run) = (root.appending(path: "ready"), RunWatch())
+        defer {
+            run.finished.withLock { $0 = true }
+            try? FileManager.default.removeItem(at: root)
         }
-        let took = clock.now - started
-        if let leftover = pid_t(String(decoding: r.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) {
-            kill(leftover, SIGKILL)
+        // The leftover's pid, written once the child is ready; nil when it started none.
+        let leftover: @Sendable () -> pid_t? = { pid_t((try? String(contentsOf: ready, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") }
+        let wait: @Sendable (Duration) async -> Void = { d in
+            if run.waits.withLock({ $0 += 1; return $0 }) > 1 { try? await Task.sleep(for: d); return }
+            await eventually { timedOut ? FileManager.default.fileExists(atPath: ready.path) : run.finished.withLock { $0 } }
+        }
+        let script = "\(setup)\necho $! > \"$READY.new\" && mv \"$READY.new\" \"$READY\"\n\(end)"
+        let r = await withTaskCancellationHandler {
+            await Runner.spawn(URL(filePath: "/bin/sh"), ["-c", script], ["READY": ready.path], .seconds(1), wait: wait) { p in
+                run.child.withLock { $0 = p }
+            }
+        } onCancel: { // the time limit: end what the run waits for, so the test ends
+            kill(run.child.withLock { $0 }, SIGKILL)
+            if let p = leftover() { kill(p, SIGKILL) }
+        }
+        if let p = leftover() {
+            #expect(kill(p, 0) == 0, "the leftover held the result")
+            kill(p, SIGKILL)
         }
         #expect(r.timedOut == timedOut)
-        #expect(took < .milliseconds(withinMS), "took \(took)")
         if let exitCode { #expect(r.exitCode == exitCode) }
-        let child = pid.withLock { $0 }
-        #expect(child > 0)
+        let pid = run.child.withLock { $0 }
+        #expect(pid > 0)
         // No process left at that pid, not even a zombie: kill(2) finds a zombie.
         // Mutation: drop the waitpid loop; the zombie stays, red.
         errno = 0
-        #expect(kill(child, 0) == -1 && errno == ESRCH)
+        #expect(kill(pid, 0) == -1 && errno == ESRCH)
+    }
+
+    /// What the test's clock and its cancellation share with a run.
+    private final class RunWatch: Sendable {
+        let child = Mutex<pid_t>(0), waits = Mutex(0), finished = Mutex(false)
     }
 
     // Mutation: drop the 16 MiB bound; red.
@@ -175,11 +194,12 @@ import Testing
     }
 
     // A child gone with 256 KiB, more than a pipe holds, still unread, and a descendant holding the
-    // write end: every byte, at once. A socket stands in for the pipe so the bytes fit before the
-    // read starts, which makes the drain's late wake-up certain rather than a race.
+    // write end: every byte, and no wait for more. A socket stands in for the pipe so the bytes fit
+    // before the read starts, which makes the drain's late wake-up certain rather than a race. The
+    // drain gives up when asked a 17th time; four reads of 64 KiB take it.
     // Mutation: stop at the exit without draining what is buffered (`if done { break }` before the
-    // poll); nothing is read, red. Mutation: read to EOF after the exit (a 100 ms poll whatever
-    // `done`); it waits for `giveUp`, red.
+    // poll); nothing is read, red. Mutation: read to EOF after the exit (drop `polled == 0 && done`);
+    // it reads on until it is told to give up, red.
     @Test func afterTheExitWhatIsBufferedIsAllReadAndNoMore() throws {
         var fds: [Int32] = [-1, -1], size: Int32 = 1 << 20
         try #require(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0)
@@ -188,10 +208,9 @@ import Testing
         _ = fcntl(fds[1], F_SETFL, O_NONBLOCK) // a short write fails the test instead of hanging it
         let bulk = [UInt8](repeating: 7, count: 256 << 10)
         try #require(bulk.withUnsafeBytes { write(fds[1], $0.baseAddress, $0.count) } == bulk.count)
-        let start = ContinuousClock.now
-        let got = Runner.drain(fds[0], exited: { true }, giveUp: start + .seconds(3), limit: 1 << 20)
-        #expect(ContinuousClock.now - start < .seconds(1))
-        #expect(got.count == bulk.count)
+        var asked = 0
+        let got = Runner.drain(fds[0], exited: { true }, gaveUp: { asked += 1; return asked > 16 }, limit: 1 << 20)
+        #expect(got.count == bulk.count && asked <= 16, "asked \(asked) times")
     }
 
     // Mutation: ignore `environment` (pass the app's own alone); red.

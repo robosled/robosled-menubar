@@ -36,6 +36,8 @@ final class Rig: Sendable {
     func exit(_ code: Int32) { vars.withLock { $0["FAKE_ROBOSLED_EXIT"] = "\(code)" } }
     /// How the fake `ps` answers: "", "fail" or "junk".
     func ps(_ m: String) { vars.withLock { $0["FAKE_PS"] = m } }
+    /// Lets the runs of the "slow" mode go on.
+    func release() { FileManager.default.createFile(atPath: dir.appending(path: "go").path, contents: nil) }
     func edit(_ change: (inout [String: Any]) -> Void) throws {
         let url = dir.appending(path: "status.json")
         var raw = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
@@ -74,7 +76,7 @@ final class Rig: Sendable {
 
 private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled"#
 
-@MainActor @Suite struct HostReaderTests {
+@MainActor @Suite(.timeLimit(.minutes(1))) struct HostReaderTests {
     // The `ssh` options, then `--`, then the host and the remote string. Mutation: drop
     // `BatchMode=yes` from `sshOptions`; the logged arguments differ and the fake refuses, red.
     @Test func theReadsArgumentsAreExactAndTheDocumentIsKept() async throws {
@@ -128,8 +130,9 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
         let store = rig.store(hosts: ["test-host", "build-host"])
         rig.mode("slow")
         let reading = Task { await store.hostReader.readAll() }
-        try await Task.sleep(for: .milliseconds(300))
+        await waitFor("both reads under way") { rig.sshCalls.count == 2 }
         store.hostNames = ["build-host"]
+        rig.release()
         await reading.value
         #expect(rig.sshCalls.count == 2)
         #expect(store.hostReader.machines.keys.sorted() == ["build-host"] && store.miniatures.map(\.mini.name) == ["This Mac", "build-host"])
@@ -202,22 +205,26 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
     }
 
     // A descendant that keeps stdout and stderr open, as a connection master does, must not hold
-    // the result until the deadline. Mutation: read to EOF after the exit (`let done = false` in
-    // `Runner.drain`); the result waits for the deadline, red. A plain read first, untimed:
-    // macOS checks a new executable on its first run, which took most of the time measured here.
+    // the result: it comes while the descendant still runs, with the deadline an hour away.
+    // Mutation: read to EOF after the exit (`let done = false` in `Runner.drain`); the result waits
+    // for the descendant, which the time limit ends, red.
     @Test func aLingeringChildDoesNotHoldTheResult() async throws {
         let rig = try Rig()
         let store = rig.store()
-        await store.hostReader.readAll()
         rig.mode("linger")
-        let start = ContinuousClock.now
-        await store.hostReader.readAll()
-        #expect(ContinuousClock.now - start < .seconds(3))
+        rig.deadline.withLock { $0 = .seconds(3600) }
+        let lingering: @Sendable () -> pid_t? = {
+            pid_t((try? String(contentsOf: rig.dir.appending(path: "linger.pid"), encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+        }
+        await withTaskCancellationHandler { await store.hostReader.readAll() } onCancel: { if let p = lingering() { kill(p, SIGKILL) } }
+        let p = try #require(lingering())
+        #expect(kill(p, 0) == 0, "the lingering child held the result")
+        kill(p, SIGKILL)
         #expect(store.hostReader.machines["test-host"]?.state.document?.holds.count == 3)
     }
 }
 
-@MainActor @Suite struct RemoteActionTests {
+@MainActor @Suite(.timeLimit(.minutes(1))) struct RemoteActionTests {
     /// A store whose `test-host` was read once.
     private func read(_ rig: Rig) async -> (Store, StatusDocument) {
         let store = rig.store()
@@ -272,6 +279,7 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
         #expect(live.running.allSatisfy { $0.menu.isEmpty && !$0.stoppable && $0.quiet == "waiting for test-host" } && live.watch.blocked)
         await store.hostReader.act(.mark(quiet: true, b, on: true), on: "test-host")
         #expect(detail(store)?.failure == "The mark on test-host was not sent: another action is running there")
+        rig.release()
         await first.value
         #expect(rig.robosledCalls == ["cancel \(a)"])
     }

@@ -14,6 +14,10 @@ repository ([LICENSE](LICENSE)).
 - **No third-party dependencies.**
 - **Every test that can be broken names the mutation that turns it red**, in a one-line comment.
   Make the mutation, run the test, see it fail for that reason, and revert it.
+- **No test asserts how long something took**, or reads what the whole process holds: tests run
+  in parallel on a shared CI runner. Wait for an event with no deadline of its own, give the code
+  under test its clock where it takes one, and put a suite with a test that waits or starts a
+  process under `.timeLimit(.minutes(1))`, so a hang fails in a minute.
 - English for all prose, comments and messages.
 
 ## Build

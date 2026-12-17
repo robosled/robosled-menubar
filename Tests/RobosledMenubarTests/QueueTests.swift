@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import RobosledMenubar
 
-@MainActor @Suite struct QueueTests {
+@MainActor @Suite(.timeLimit(.minutes(1))) struct QueueTests {
     // Mutation: name the row above the gap (`ids[gap - 1]`); 2 dropped into gap 1 goes before 0, red.
     // Mutation: drop the "already there" test; a drop into its own gaps sends a move, red.
     // Mutation: skip the reorder while a move runs; the row jumps back before the reading, red.
