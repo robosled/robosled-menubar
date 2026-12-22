@@ -32,13 +32,25 @@ import Testing
     @Test func itAsksOnlyWhileASurfaceIsVisible() async {
         let asked = Count()
         let store = store(asked: asked)
-        store.start()
-        await waitFor("the first reading") { store.reading != nil }
-        try? await Task.sleep(for: .milliseconds(300))
-        #expect(asked.value == 0 && store.docker == nil, "hidden")
+        await store.readOnce() // it ends once whatever the reading asked for has its answer
+        #expect(store.reading != nil && asked.value == 0 && store.docker == nil, "hidden")
         store.setVisible(.popover, true)
-        await waitFor("the Docker reading") { store.docker != nil }
-        #expect(asked.value == 1)
+        defer { store.setVisible(.popover, false) }
+        await store.readOnce()
+        #expect(asked.value == 1 && store.docker != nil)
+    }
+
+    // Mutation: no `loop?.cancel()` in `stopPolling()`; the loop keeps the store, red at the time limit.
+    @Test func aStoppedStorePollsNoMore() async {
+        weak var left: Store?
+        do {
+            let store = store(asked: Count())
+            left = store
+            store.start()
+            await waitFor("the first reading") { store.reading != nil }
+            store.stopPolling()
+        }
+        await waitFor("the loop's end") { left == nil }
     }
 
     // Mutation: return `docker` from `dockerShown` without `DockerSource.shown`, or leave `dockerAt`
@@ -47,6 +59,7 @@ import Testing
         let (asked, clock) = (Count(), TestClock(Date(timeIntervalSince1970: 1_000_000)))
         let store = store(asked: asked, clock: clock)
         store.start()
+        defer { store.stopPolling() }
         await waitFor("the first reading") { store.reading != nil }
         store.setVisible(.popover, true)
         await waitFor("the Docker reading") { store.dockerShown != nil }
@@ -64,6 +77,7 @@ import Testing
         let store = fake.store()
         store.setVisible(.popover, true)
         await store.readOnce()
+        store.setVisible(.popover, false)
         return (fake, store)
     }
 

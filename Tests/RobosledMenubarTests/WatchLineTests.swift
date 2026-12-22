@@ -33,6 +33,7 @@ import Testing
         await store.readOnce()
         (store.watchAsked, store.starting) = (WatchAsk(enforce: true), ["x"])
         store.choose(binary: nil)
+        defer { store.stopPolling() }
         #expect(store.watchAsked == nil && store.starting.isEmpty)
     }
 

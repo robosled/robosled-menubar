@@ -235,6 +235,12 @@ private func document(_ name: String, _ change: ((inout [String: Any]) -> Void)?
         #expect(Words.free(try #require(doc.mem)) == "0 MiB free for robosled of 15.3 GiB available")
         let below = try document("status-queue.json") { $0.set("mem", "free_mib", to: 0); $0.set("mem", "headroom_mib", to: -300) }
         #expect(Words.free(try #require(below.mem)) == "0 MiB free for robosled of 0 MiB available")
+        let above = try document("status-queue.json") { raw in
+            raw.set("mem", "free_mib", to: 0)
+            raw.set("mem", "headroom_mib", to: 50_000)
+            raw.set("mem", "machine_mib", to: 49_152)
+        }
+        #expect(Words.free(try #require(above.mem)) == "0 MiB free for robosled of 48 GiB available")
         let older = try document("status-queue.json") { $0.set("mem", "headroom_mib", to: NSNull()) }
         #expect(Words.free(try #require(older.mem)) == "\(Formatting.size(older.mem!.freeMiB)) free for robosled")
     }

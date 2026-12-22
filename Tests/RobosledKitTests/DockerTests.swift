@@ -183,13 +183,15 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
     }
 
     // Mutation: the engine's order; red. Mutation: the first eight alone; red.
+    // Mutation: a row's id from its image; the list draws one row twelve times, red.
     @Test func everyContainerBiggestFirst() throws {
         let m = DockerModel(try reading(docker { d in
             d["containers"] = (0..<12).map { i in
-                ["id": String(repeating: "a", count: 64), "name": "c\(i)", "image": "img", "project": "", "usage_mib": i * 10, "limit_mib": 100] as [String: Any]
+                ["id": String(format: "%064d", i), "name": "c\(i)", "image": "img", "project": "", "usage_mib": i * 10, "limit_mib": 100] as [String: Any]
             }
         }))
         #expect(m.rows.map(\.name) == (0...11).reversed().map { "c\($0)" })
+        #expect(Set(m.rows.map(\.id)).count == 12)
     }
 
     // Mutation: print an engine's strings unescaped; red.
@@ -288,17 +290,18 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
 
     // Mutation: note the start after the run instead of before; two overlapping asks both run, red.
     @Test func aSlowReadIsNotRunTwice() async {
-        let calls = recorder()
-        let inner = calls.runner
-        let slow = Runner { exe, args, env, t in
-            try? await Task.sleep(for: .milliseconds(200))
-            return await inner.run(exe, args, environment: env, timeout: t)
-        }
-        let source = DockerSource(runner: slow)
-        async let a = source.read(release, at: at(0))
-        async let b = source.read(release, at: at(1))
-        let got = await [a, b]
-        #expect(got.compactMap { $0 }.count == 1 && calls.count == 1)
+        let calls = recorder(), inner = calls.runner, go = Mutex(false)
+        // The first run lasts until the second ask has its answer.
+        let source = DockerSource(runner: Runner { exe, args, env, t in
+            let r = await inner.run(exe, args, environment: env, timeout: t)
+            if calls.count == 1 { await eventually { go.withLock { $0 } } }
+            return r
+        })
+        async let first = source.read(release, at: at(0))
+        await eventually { calls.count == 1 }
+        let second = await source.read(release, at: at(1))
+        go.withLock { $0 = true }
+        #expect(await first != nil && second == nil && calls.count == 1)
     }
 }
 

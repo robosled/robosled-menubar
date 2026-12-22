@@ -126,10 +126,16 @@ final class Store {
         restart()
     }
 
-    private func restart() {
+    /// Ends the polling: what the loop, or a run still in flight, brings later is dropped.
+    func stopPolling() {
         generation += 1
         loop?.cancel()
-        (loop, source, binary, report, reportAt, reportTask) = (nil, nil, nil, nil, nil, nil)
+        loop = nil
+    }
+
+    private func restart() {
+        stopPolling()
+        (source, binary, report, reportAt, reportTask) = (nil, nil, nil, nil, nil)
         (docker, dockerAt, dockerSource) = (nil, nil, nil)
         (lastSample, holdLiveSince) = (nil, nil)
         // An action in flight finishes into nothing: what it left pending goes with it.
