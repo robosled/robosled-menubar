@@ -544,6 +544,8 @@ private let dockerProcesses = [
     // Mutation: count every live hold as a Docker job, not only container work; red.
     // Mutation: leave out the coalition's other apps; red.
     // Mutation: say "may be using it" with no hold live; red.
+    // Mutation: say another job may use Docker when every one is container work; red.
+    // Mutation: do not say that the group's other apps are not asked to quit; red.
     @Test func theAlertsWords() throws {
         let entries = dockerProcesses + [p(100, 1, 7, 2000), p(110, 100, 7, 300), p(200, 1, 8, 1000)]
         let apps = [dockerApp(), App(100, "Browser"), App(110, "Web Helper"), App(200, "Xcode", bundle: "com.apple.dt.Xcode")]
@@ -551,10 +553,13 @@ private let dockerProcesses = [
         let row = { (name: String) in list.rows.first { $0.name == name }! }
         let container = try StatusDocument.decode(Fixture.data("status-v2-docker.json")).holds
         #expect(OutsideList.quitAlert(row("Browser"), holds: [], containers: 0, vmMiB: nil) == .init(
-            title: "Quit Browser?", message: "It uses about 2.2 GiB together with Web Helper, which runs in its group. Browser may ask you to save open work first.",
+            title: "Quit Browser?", message: "It uses about 2.2 GiB together with Web Helper, which runs in its group. Only Browser is asked to quit, so what Web Helper uses may stay in use. Browser may ask you to save open work first.",
             confirm: "Quit"))
         #expect(OutsideList.quitAlert(row("Docker Desktop"), holds: container, containers: 3, vmMiB: 5632).message
-            == "With its VM it uses about 6.0 GiB. Docker Desktop may ask you to save open work first. 1 robosled job uses Docker; quitting it stops that job's containers. 3 containers are running.")
+            == "With its VM it uses about 6.0 GiB. Docker Desktop may ask you to save open work first. 1 robosled job uses Docker; quitting it stops that job's containers. Another robosled job may be using it too. 3 containers are running.")
+        // Without a job known to use it, a running one still may; with none running, nothing is said.
+        #expect(OutsideList.quitAlert(row("Docker Desktop"), holds: try busy().holds, containers: 0, vmMiB: nil).message.hasSuffix("first. A robosled job may be using it."))
+        #expect(OutsideList.quitAlert(row("Docker Desktop"), holds: container.filter { $0.container == true }, containers: 0, vmMiB: nil).message.hasSuffix("stops that job's containers."))
         #expect(OutsideList.quitAlert(row("Xcode"), holds: try busy().holds, containers: 0, vmMiB: nil).message
             == "It uses about 1.0 GiB. Xcode may ask you to save open work first. A robosled job may be using it.")
         #expect(OutsideList.quitAlert(row("Xcode"), holds: [], containers: 0, vmMiB: nil).message == "It uses about 1.0 GiB. Xcode may ask you to save open work first.")

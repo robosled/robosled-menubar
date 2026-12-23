@@ -280,6 +280,7 @@ package struct OutsideList {
     package struct ShortBar: Sendable, Equatable {
         /// 0 to 1 of the shortfall.
         package let fill: Double
+        /// By the estimate of what it has in RAM, so the row says "may be enough".
         package let enoughAlone: Bool
     }
 

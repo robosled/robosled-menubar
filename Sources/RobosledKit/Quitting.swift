@@ -76,18 +76,21 @@ extension OutsideList {
     ]
 
     /// "Quit Browser? It uses about 2.2 GiB together with Web Helper, which runs in its group.
-    /// Browser may ask you to save open work first." Docker Desktop's says what quitting it stops:
-    /// robosled's container jobs among `holds`, and `containers` running. `vmMiB`: the VM's
+    /// Only Browser is asked to quit, so what Web Helper uses may stay in use. Browser may ask you to
+    /// save open work first." Docker Desktop's says what quitting it stops: robosled's container jobs
+    /// among `holds`, any other of which may use Docker unmarked, and `containers` running. `vmMiB`: the VM's
     /// footprint while the bar draws it apart from Docker's row.
     package static func quitAlert(_ row: Row, holds: [StatusDocument.Hold], containers: Int, vmMiB: Int64?) -> AlertText.Alert {
         let others = row.also.isEmpty ? "" : " together with \(Formatting.list(row.also)), which run\(row.also.count == 1 ? "s" : "") in its group"
+        let stays = row.also.isEmpty ? "" : " Only \(row.name) is asked to quit, so what \(Formatting.list(row.also)) use\(row.also.count == 1 ? "s" : "") may stay in use."
         var says = [
-            row.isDocker && vmMiB != nil ? "With its VM it uses about \(Formatting.gib(row.mib + (vmMiB ?? 0)))." : "It uses about \(Formatting.gib(row.mib))\(others).",
+            row.isDocker && vmMiB != nil ? "With its VM it uses about \(Formatting.gib(row.mib + (vmMiB ?? 0))).\(stays)" : "It uses about \(Formatting.gib(row.mib))\(others).\(stays)",
             "\(row.name) may ask you to save open work first.",
         ]
         if row.isDocker {
             let jobs = holds.filter { $0.container == true }.count
             if jobs > 0 { says.append(jobs == 1 ? "1 robosled job uses Docker; quitting it stops that job's containers." : "\(jobs) robosled jobs use Docker; quitting it stops their containers.") }
+            if holds.count > jobs { says.append(jobs > 0 ? "Another robosled job may be using it too." : "A robosled job may be using it.") }
             if containers > 0 { says.append(containers == 1 ? "1 container is running." : "\(containers) containers are running.") }
         }
         let serves = row.app.bundleIdentifier.map(mayServeJobs.contains) == true || row.app.localizedName?.hasPrefix("qemu-system") == true
