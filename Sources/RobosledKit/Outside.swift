@@ -18,9 +18,13 @@ package struct ProcessEntry: Sendable, Equatable {
     /// `TASK_VM_INFO`'s `compressed`, in bytes: its pages in the compressor, those swapped out
     /// included, as Activity Monitor's Compressed Memory column; 0 when it cannot be read.
     package let compressed: Int64
-    /// What of it an app's row counts as in RAM: the resident size, but never more than the footprint,
-    /// which leaves out the pages it shares, so a page its helpers share is not counted in each.
-    var ram: Int64 { min(resident, footprint) }
+    /// What of it counts as in RAM: the resident size, but never more than the footprint, which leaves
+    /// out shared pages. An estimate: the footprint holds compressed pages too, so the more of it is
+    /// compressed, the more shared pages still count in each process that maps them. A virtual
+    /// machine's footprint can fall short of the memory it holds, so it keeps its resident size.
+    var ram: Int64 { isVM ? resident : min(resident, footprint) }
+    /// A virtual machine's program, Docker's or another's. The kernel cuts QEMU's name at 16 bytes.
+    var isVM: Bool { OutsideScan.dockerVMs.contains(name) || name.hasPrefix("qemu-system") }
 
     package init(pid: Int32, ppid: Int32, uid: UInt32, name: String, coalition: UInt64?, footprint: Int64, resident: Int64 = 0, compressed: Int64 = 0) {
         (self.pid, self.ppid, self.uid, self.name, self.coalition, self.footprint, self.resident, self.compressed) = (pid, ppid, uid, name, coalition, footprint, resident, compressed)
@@ -110,9 +114,7 @@ package struct OutsideScan {
     /// told apart, as robosled gives no figure then; another program's VM is in no coalition of Docker's.
     static func dockerVM(_ procs: [ProcessEntry], coalitions: Set<UInt64>) -> ProcessEntry? {
         guard let backend = dockerBackend(procs, coalitions: coalitions), backend != .vmm else { return nil }
-        let vms = procs.filter {
-            $0.coalition.map(coalitions.contains) == true && ($0.name == "com.apple.Virtualization.VirtualMachine" || $0.name.hasPrefix("qemu-system"))
-        }
+        let vms = procs.filter { $0.coalition.map(coalitions.contains) == true && $0.isVM }
         return vms.count == 1 && vms[0].resident > 0 ? vms[0] : nil
     }
 
@@ -120,7 +122,8 @@ package struct OutsideScan {
     /// pids and every process under them) are in no row; an app whose group holds one is not quit.
     /// `dockerVMPresent`: the bar draws Docker's VM, so its process leaves Docker's row;
     /// `findsDockerVM`: robosled gives no figure for it, so the table's (`dockerVM`) is the list's
-    /// `dockerVM`, and leaves the rows the same way; `readsMemory`: false leaves the compressor and swap unread.
+    /// `dockerVM`, and leaves the rows the same way; `readsMemory`: false, for another machine's table,
+    /// leaves the compressor and swap unread, and nothing quits from here.
     package func scan(holds: [StatusDocument.Hold], tickets: [StatusDocument.Ticket], dockerVMPresent: Bool, findsDockerVM: Bool = false,
                       readsMemory: Bool = true) -> OutsideList? {
         guard let procs = table.list() else { return nil }
@@ -194,8 +197,8 @@ package struct OutsideScan {
                          compressedMiB: OutsideList.mib(yoursCompressed)),
             yoursTop: Array(top.sorted { ($0.mib, $1.name) > ($1.mib, $0.name) }.prefix(5)), system: readsMemory ? table.memory() : SystemMemory(),
             dockerBackend: Self.dockerBackend(procs, coalitions: dockerCoalitions), dockerVM: vm.map {
-                .init(name: "Docker's VM", mib: OutsideList.mib($0.footprint), ramMiB: OutsideList.mib($0.resident), compressedMiB: OutsideList.mib($0.compressed))
-            }, compresses: byPID[1].map { $0.name == "launchd" } ?? true)
+                .init(name: "Docker's VM", mib: OutsideList.mib($0.footprint), ramMiB: OutsideList.mib($0.ram), compressedMiB: OutsideList.mib($0.compressed))
+            }, compresses: byPID[1].map { $0.name == "launchd" } ?? true, quitsHere: readsMemory)
     }
 
     /// Bytes summed over a table, which may be another host's: saturating, never trapping.
@@ -294,6 +297,8 @@ package struct OutsideList {
     package var dockerVM: Named? = nil
     /// Its machine compresses memory: a Mac, told by its first process. Linux has no compressor to name.
     package var compresses = true
+    /// It is this Mac's list: its apps can be quit from here, so they are set against the shortfall.
+    package var quitsHere = true
 
     /// Said under the list's first line: the rows' figures are footprints.
     package static let footprintNote = "Each app's size includes its compressed and swapped memory, as in Activity Monitor, "
@@ -410,24 +415,24 @@ package struct OutsideList {
         Formatting.gib(outsideMiB) + (shortMiB.map { " · \(Formatting.gib($0)) short" } ?? "")
     }
 
-    /// A row's thin bar, whose full width is the shortfall, filled by its memory in RAM: what
-    /// quitting it surely frees.
-    package func bar(_ row: Row, shortMiB: Int64) -> ShortBar {
-        ShortBar(fill: min(1, Double(row.ramMiB) / Double(max(1, shortMiB))), enoughAlone: row.ramMiB >= shortMiB)
+    /// A row's thin bar, whose full width is the shortfall, filled by its memory in RAM: about
+    /// what quitting it frees. Nil on another machine.
+    package func bar(_ row: Row, shortMiB: Int64) -> ShortBar? {
+        !quitsHere ? nil : ShortBar(fill: min(1, Double(row.ramMiB) / Double(max(1, shortMiB))), enoughAlone: row.ramMiB >= shortMiB)
     }
 
     /// The rows that offer Quit, largest in RAM first, until their memory in RAM covers the
-    /// shortfall: "Browser, Code Editor and Chat together: at least 9.3 GiB". Nil when no row offers Quit.
-    /// On another machine nothing quits from here: "Browser and Code Editor have 7.8 GiB in RAM".
-    package func covering(shortMiB: Int64, quitsHere: Bool = true) -> String? {
+    /// shortfall: "Browser, Code Editor and Chat together: about 9.3 GiB". Nil when no row offers Quit.
+    /// On another machine nothing quits from here: "Browser and Code Editor have about 7.8 GiB in RAM".
+    package func covering(shortMiB: Int64) -> String? {
         var (names, sum) = ([String](), Int64(0))
         for row in rows.sorted(by: { ($0.ramMiB, $1.name) > ($1.ramMiB, $0.name) }) where row.quits && sum < shortMiB {
             names.append(row.name)
             sum += row.ramMiB
         }
         guard !names.isEmpty else { return nil }
-        guard quitsHere else { return Formatting.list(names) + (names.count == 1 ? " has " : " have ") + "\(Formatting.gib(sum)) in RAM" }
-        return Formatting.list(names) + (names.count == 1 ? " alone" : " together") + ": at least \(Formatting.gib(sum))"
+        guard quitsHere else { return Formatting.list(names) + (names.count == 1 ? " has" : " have") + " about \(Formatting.gib(sum)) in RAM" }
+        return Formatting.list(names) + (names.count == 1 ? " alone" : " together") + ": about \(Formatting.gib(sum))"
     }
 
     /// When the ticket `head` names needs more than `room_mib` (unclamped): "Next in line, lint,

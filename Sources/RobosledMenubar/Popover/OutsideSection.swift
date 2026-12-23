@@ -131,7 +131,7 @@ struct OutsideListView: View {
                 let zone = { (pid: Int32?) in zones.firstIndex { $0.pid == pid && !$0.compressed && !$0.other } }
                 let tone = { (ram: Int64, compressed: Int64) in list.twoTone(ramMiB: ram, compressedMiB: compressed, outsideMiB: outsideMiB) }
                 let row = { (row: OutsideList.Row, zone: Int?) in
-                    OutsideRowView(row: row, zone: zone, bar: next.map { list.bar(row, shortMiB: $0.shortMiB) }, quitsHere: host == nil,
+                    OutsideRowView(row: row, zone: zone, bar: next.flatMap { list.bar(row, shortMiB: $0.shortMiB) }, quitsHere: list.quitsHere,
                                    tone: tone(row.ramMiB, row.compressedMiB), offer: store.quitting.offer(row.app, now: store.now), refused: store.quitting.refused(row.app),
                                    quit: { dismiss(); store.askToQuit(row) }, forceQuit: { dismiss(); store.askToForceQuit(row) })
                 }
@@ -180,7 +180,7 @@ struct OutsideListView: View {
                     }
                     .foregroundStyle(.secondary)
                 }
-                if let next, let covering = list.covering(shortMiB: next.shortMiB, quitsHere: host == nil) {
+                if let next, let covering = list.covering(shortMiB: next.shortMiB) {
                     Divider()
                     Text(covering).foregroundStyle(.secondary)
                 }

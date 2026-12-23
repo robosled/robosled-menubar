@@ -7,8 +7,8 @@ struct Machine {
     var state = HostState()
     /// When the next read is due; nil for at once.
     var due: Date?
-    /// The action running there, until a reading begun after it shows the host again, and its
-    /// words: "Cancelling on test-host…".
+    /// The action running there, until it fails or the read made after it ends, and its words:
+    /// "Cancelling on test-host…".
     var acting: (action: RobosledAction, words: String)?
     /// How the last action ended when it did not end well, said under the lists for 10 s.
     var note: (text: String, until: Date)?

@@ -317,6 +317,33 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
         #expect(store.hostReader.machines["test-host"]?.rereads == 1 && rig.robosledCalls == ["cancel \(id)"])
     }
 
+    // A failed action lets the next one start while it still waits for its read: when that read ends,
+    // the second's words stay. Mutation: `acting = nil` after the read whatever the note; red.
+    @Test func aFailedActionLeavesTheNextOnesWords() async throws {
+        let rig = try Rig()
+        let (store, doc) = await read(rig)
+        let (a, b) = (RobosledID(doc.tickets[0].id)!, RobosledID(doc.tickets[1].id)!)
+        rig.mode("slow")
+        store.hostReader.read("test-host")
+        await waitFor("a read under way") { rig.sshCalls.count == 2 }
+        rig.mode("")
+        rig.exit(64)
+        let first = Task { await store.hostReader.act(.cancel(a), on: "test-host") }
+        await waitFor("its failure") { store.hostReader.machines["test-host"]?.note != nil }
+        #expect(store.hostReader.machines["test-host"]?.acting == nil)
+        rig.exit(0)
+        rig.mode("slow2")
+        let second = Task { await store.hostReader.act(.cancel(b), on: "test-host") }
+        await waitFor("the second under way") { rig.sshCalls.count == 4 }
+        rig.mode("")
+        rig.release()
+        await first.value
+        #expect(detail(store)?.waiting[1].state == "Cancelling on test-host…" && rig.sshCalls.count == 5)
+        rig.release("slow2")
+        await second.value
+        #expect(rig.robosledCalls == ["cancel \(a)", "cancel \(b)"] && store.hostReader.blocked("test-host") == nil)
+    }
+
     // Mutation: a 10 min staleness gate; the minute-old reading still acts, red. Mutation: set no
     // note when the gate refuses after the confirmation; nothing says why, red.
     @Test func aReadingOlderThan60sDisablesActions() async throws {

@@ -31,6 +31,17 @@ import Testing
         #expect(RemoteProcesses.bundle("/System/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari")?.hasSuffix("/Safari.app") == true)
     }
 
+    // Nothing quits from here: what the largest have, and no bar against the shortfall or "enough alone".
+    // Mutation: this Mac's words or bars there (`quitsHere: true` in the scan); red.
+    @Test func nothingIsSetAgainstTheShortfallThere() throws {
+        let t = try #require(RemoteProcesses(ps))
+        let list = try #require(OutsideScan(table: t, apps: { t.apps }, uid: t.uid, me: -1)
+            .scan(holds: [], tickets: [], dockerVMPresent: false, readsMemory: false))
+        #expect(list.covering(shortMiB: 2000) == "Terminal has about 3.2 GiB in RAM")
+        #expect(list.covering(shortMiB: 4000) == "Terminal and Example Browser have about 5.4 GiB in RAM")
+        #expect(list.bar(list.rows[0], shortMiB: 2000) == nil && !list.quitsHere)
+    }
+
     // Linux has no compressor for the system's part to hold. Mutation: one name for both; red.
     @Test(arguments: [("/sbin/launchd", "System, other users and the compressor"), ("/usr/lib/systemd/systemd", "System and other users")])
     func theSystemsPartNamesACompressorOnAMacOnly(_ first: String, _ name: String) throws {

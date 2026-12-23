@@ -68,10 +68,10 @@ private let dockerProcesses = [
     }
 
     // An app's helpers share pages, which each one's resident size counts and its footprint does not:
-    // a process has at most its footprint in RAM here. Browser's two at 900 resident are 300 and 200.
+    // a process counts at most its footprint. With much compressed, shared pages still count in each. Browser's two at 900 resident are 300 and 200.
     // Mutation: sum the resident sizes, in the rows or in the person's other processes; red.
     // Mutation: the footprints alone; the third's 800, mostly compressed, count as in RAM, red.
-    @Test func sharedPagesAreNotCountedInEachHelper() throws {
+    @Test func aProcessCountsAtMostItsFootprint() throws {
         let list = try scan([p(100, 1, 7, 300, ram: 900), p(101, 100, 7, 200, ram: 900), p(102, 100, 7, 800, ram: 100, cmp: 700),
                              p(900, 1, 12, 50, "node", ram: 90)], [App(100, "Browser")])
         #expect(list.rows.map(\.ramMiB) == [600] && list.yours.ramMiB == 50)
@@ -147,6 +147,15 @@ private let dockerProcesses = [
         #expect(try scan(entries, [dockerApp()], vm: true, finds: true).dockerVM == nil)
     }
 
+    // A VM's footprint can fall short of the memory it holds: Docker's and another program's keep the
+    // resident size. Mutation: the smaller of the two for a VM too; red.
+    @Test(arguments: ["com.apple.Virtualization.VirtualMachine", "qemu-system-aarc"])
+    func aVMKeepsItsResidentSize(_ program: String) throws {
+        let list = try scan([p(600, 1, 6, 200, "Docker Desktop"), p(620, 1, 6, 3000, program, ram: 4000), p(901, 1, 9, 1000, program, ram: 1500)],
+                            [dockerApp()], finds: true)
+        #expect(list.dockerVM?.ramMiB == 4000 && list.yours.ramMiB == 1500)
+    }
+
     // Only what is surely Docker's: one VM in Docker's coalition, on an engine robosled does not read.
     // The rest stays where it was. Mutation: match the program by name alone; Lima's is Docker's, red.
     // Mutation: the first of two; red. Mutation: one beside Docker VMM's, which robosled reads; red.
@@ -200,12 +209,9 @@ private let dockerProcesses = [
             p(41010, 500, 5, 20), p(600, 1, 6, 100, ram: 100),
         ], [App(100, "Browser"), App(200, "Code Editor"), App(300, "Chat"), App(500, "Shell Window"), App(600, "Notes")])
         #expect(list.rows.map(\.name) == ["Shell Window", "Browser", "Code Editor", "Chat", "Notes"])
-        #expect(list.covering(shortMiB: 9000) == "Browser, Code Editor and Chat together: at least 9.3 GiB")
-        #expect(list.covering(shortMiB: 7000) == "Browser and Code Editor together: at least 7.8 GiB")
-        #expect(list.covering(shortMiB: 5000) == "Browser alone: at least 5.9 GiB")
-        // Another machine's: nothing quits from here. Mutation: this Mac's words there; red.
-        #expect(list.covering(shortMiB: 7000, quitsHere: false) == "Browser and Code Editor have 7.8 GiB in RAM")
-        #expect(list.covering(shortMiB: 5000, quitsHere: false) == "Browser has 5.9 GiB in RAM")
+        #expect(list.covering(shortMiB: 9000) == "Browser, Code Editor and Chat together: about 9.3 GiB")
+        #expect(list.covering(shortMiB: 7000) == "Browser and Code Editor together: about 7.8 GiB")
+        #expect(list.covering(shortMiB: 5000) == "Browser alone: about 5.9 GiB")
         #expect(list.bar(list.rows[1], shortMiB: 12000) == .init(fill: 0.5, enoughAlone: false))
         #expect(list.bar(list.rows[1], shortMiB: 6000) == .init(fill: 1, enoughAlone: true))
     }
@@ -384,17 +390,17 @@ private let dockerProcesses = [
         #expect(noCompressor.swapLine == "Swap: 20.1 GiB on disk, compressed memory that did not fit in RAM")
     }
 
-    // What quitting surely frees is what is in RAM: at 7.8 GiB short, Safari's footprint (22.5 GiB)
+    // What quitting frees is about what is in RAM: at 7.8 GiB short, Safari's footprint (22.5 GiB)
     // covers it, its 4.1 in RAM does not; Chrome's 8.7 does.
     // Mutation: the footprint in `bar` and `covering`; Safari is enough alone, red.
     // Mutation: `covering` in the rows' order, by footprint; Safari is named first, red.
-    @Test func freedMemoryIsAtLeastWhatIsInRAM() throws {
+    @Test func freedMemoryIsAboutWhatIsInRAM() throws {
         let list = try compressed()
         let row = { (name: String) in list.rows.first { $0.name == name }! }
         #expect(list.bar(row("Safari"), shortMiB: 8000) == .init(fill: 4198.0 / 8000, enoughAlone: false))
-        #expect(list.bar(row("Chrome"), shortMiB: 8000).enoughAlone)
-        #expect(list.covering(shortMiB: 8000) == "Chrome alone: at least 8.7 GiB")
-        #expect(list.covering(shortMiB: 10000) == "Chrome and Safari together: at least 12.8 GiB")
+        #expect(list.bar(row("Chrome"), shortMiB: 8000)?.enoughAlone == true)
+        #expect(list.covering(shortMiB: 8000) == "Chrome alone: about 8.7 GiB")
+        #expect(list.covering(shortMiB: 10000) == "Chrome and Safari together: about 12.8 GiB")
     }
 
     // The live table on this Mac: with swap in use, some own process has compressed memory, or

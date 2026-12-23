@@ -114,6 +114,8 @@ by default, offered once the app runs from `/Applications`.
 - With robosled 0.15 or later, Docker's VM is read only on Docker Desktop's Docker VMM backend: on
   Apple Virtualization or QEMU the Docker block gives what the VM has in RAM and compressed, without
   the VM's own size or its containers. OrbStack and Colima are not read.
+- What an app has in RAM is an estimate: memory that its processes share can count in more than one of
+  them, the more so while the Mac compresses memory.
 - On another machine, what outside robosled is made of is what `ps` gives: memory in RAM only, no
   compressed or swapped memory; on Linux, processes are listed by name, not grouped into apps.
 - It frees no memory by itself and changes no setting of Docker. Its only mark on macOS's settings
