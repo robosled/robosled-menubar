@@ -136,17 +136,17 @@ and robosled/robosled-menubar, without an account, and compares it with the robo
 its own version. When one is newer, the popover and Settings, Updates, say "Update available" with
 an Update button:
 
-- What Homebrew installed (the robosled in use under brew's prefix, the app in an Applications
-  folder) is upgraded with `brew upgrade --formula robosled/tap/robosled` and
+- What Homebrew installed (the robosled in use under brew's prefix, the app its cask put in
+  place) is upgraded with `brew upgrade --formula robosled/tap/robosled` and
   `brew upgrade --cask robosled/tap/robosled-menubar`. The app keeps running while brew replaces
   it, and restarts once the installed version changed. When the tap does not have the release yet,
   the app says so, changes nothing, and offers `brew update`: Homebrew reads its taps about once a
-  day. The app waits for brew however long it takes. brew writes to
+  day. The app waits for brew for up to a week. brew writes to
   `~/Library/Caches/io.github.robosled.menubar/brew-upgrade.log`, not to the app, so quitting the
   app does not stop it; the app then does not say how it ended.
 - For anything else the button runs nothing. For robosled it shows the command to run, with a Copy
-  button: `install.sh` for a robosled in `~/.local/bin`, the tap's `brew install` otherwise. For the
-  app installed from the release's zip it links to the latest release, whose zip has the new app.
+  button: `install.sh` for a robosled in `~/.local/bin`. For a robosled anywhere else, and for the app
+  installed from the release's zip, it links to the latest release.
 
 GitHub's answer only decides what is shown; no part of it reaches a command or a path, and what is
 installed is the tap's formula or cask, whose checksum Homebrew checks. To stop the daily check,
