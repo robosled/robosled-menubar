@@ -31,6 +31,15 @@ import Testing
         #expect(RemoteProcesses.bundle("/System/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari")?.hasSuffix("/Safari.app") == true)
     }
 
+    // Linux has no compressor for the system's part to hold. Mutation: one name for both; red.
+    @Test(arguments: [("/sbin/launchd", "System, other users and the compressor"), ("/usr/lib/systemd/systemd", "System and other users")])
+    func theSystemsPartNamesACompressorOnAMacOnly(_ first: String, _ name: String) throws {
+        let t = try #require(RemoteProcesses("501\n 1 0 0 12000 \(first)\n 1600 1 501 400000 /usr/bin/node"))
+        let list = try #require(OutsideScan(table: t, apps: { t.apps }, uid: t.uid, me: -1)
+            .scan(holds: [], tickets: [], dockerVMPresent: false, readsMemory: false))
+        #expect(list.other(outsideMiB: 9000)?.systemName == name)
+    }
+
     // What a hostile or broken host may print: negative, zero and huge pids and sizes, a name of
     // 10 000 characters, a line cut short. Bad lines are skipped and names cut to 256 scalars.
     // Mutation: accept any Int64 size; the negative and the 2^60 KiB lines are kept, red.

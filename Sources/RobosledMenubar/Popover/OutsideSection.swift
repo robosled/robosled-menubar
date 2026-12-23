@@ -180,7 +180,7 @@ struct OutsideListView: View {
                     }
                     .foregroundStyle(.secondary)
                 }
-                if let next, let covering = list.covering(shortMiB: next.shortMiB) {
+                if let next, let covering = list.covering(shortMiB: next.shortMiB, quitsHere: host == nil) {
                     Divider()
                     Text(covering).foregroundStyle(.secondary)
                 }

@@ -67,6 +67,17 @@ private let dockerProcesses = [
         #expect(list.yours == .init(name: "Your other processes", mib: 50))
     }
 
+    // An app's helpers share pages, which each one's resident size counts and its footprint does not:
+    // a process has at most its footprint in RAM here. Browser's two at 900 resident are 300 and 200.
+    // Mutation: sum the resident sizes, in the rows or in the person's other processes; red.
+    // Mutation: the footprints alone; the third's 800, mostly compressed, count as in RAM, red.
+    @Test func sharedPagesAreNotCountedInEachHelper() throws {
+        let list = try scan([p(100, 1, 7, 300, ram: 900), p(101, 100, 7, 200, ram: 900), p(102, 100, 7, 800, ram: 100, cmp: 700),
+                             p(900, 1, 12, 50, "node", ram: 90)], [App(100, "Browser")])
+        #expect(list.rows.map(\.ramMiB) == [600] && list.yours.ramMiB == 50)
+        #expect(list.rows[0].detail == "in RAM 0.6 · compressed or in swap 0.7")
+    }
+
     // A window app's shell runs a waiting ticket's `robosled run` (41010); no hold's process is in it.
     // Mutation: look for the holds' processes only; Quit is offered, red.
     // Mutation: keep the jobs' trees in the row; 330, red.
@@ -192,6 +203,9 @@ private let dockerProcesses = [
         #expect(list.covering(shortMiB: 9000) == "Browser, Code Editor and Chat together: at least 9.3 GiB")
         #expect(list.covering(shortMiB: 7000) == "Browser and Code Editor together: at least 7.8 GiB")
         #expect(list.covering(shortMiB: 5000) == "Browser alone: at least 5.9 GiB")
+        // Another machine's: nothing quits from here. Mutation: this Mac's words there; red.
+        #expect(list.covering(shortMiB: 7000, quitsHere: false) == "Browser and Code Editor have 7.8 GiB in RAM")
+        #expect(list.covering(shortMiB: 5000, quitsHere: false) == "Browser has 5.9 GiB in RAM")
         #expect(list.bar(list.rows[1], shortMiB: 12000) == .init(fill: 0.5, enoughAlone: false))
         #expect(list.bar(list.rows[1], shortMiB: 6000) == .init(fill: 1, enoughAlone: true))
     }

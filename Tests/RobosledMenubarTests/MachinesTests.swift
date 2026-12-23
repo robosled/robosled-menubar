@@ -36,8 +36,8 @@ final class Rig: Sendable {
     func exit(_ code: Int32) { vars.withLock { $0["FAKE_ROBOSLED_EXIT"] = "\(code)" } }
     /// How the fake `ps` answers: "", "fail" or "junk".
     func ps(_ m: String) { vars.withLock { $0["FAKE_PS"] = m } }
-    /// Lets the runs of the "slow" mode go on.
-    func release() { FileManager.default.createFile(atPath: dir.appending(path: "go").path, contents: nil) }
+    /// Lets the runs of the "slow" mode, or of "slow2", go on.
+    func release(_ mode: String = "slow") { FileManager.default.createFile(atPath: dir.appending(path: "go-\(mode)").path, contents: nil) }
     func edit(_ change: (inout [String: Any]) -> Void) throws {
         let url = dir.appending(path: "status.json")
         var raw = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
@@ -288,6 +288,33 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
         rig.release()
         await first.value
         #expect(rig.robosledCalls == ["cancel \(a)"])
+    }
+
+    // A read under way when the cancel ends may show the host from before it: one more is made after
+    // it, and the row says "Cancelling" until that one lands.
+    // Mutation: do not wait for the read under way; no read follows it, red at the time limit.
+    // Mutation: end the words with the command (`acting = nil` before the read); red.
+    // Mutation: owe the reads before the wait; the old read counts as one of them, red.
+    @Test func anActionIsFollowedByAReadBegunAfterIt() async throws {
+        let rig = try Rig()
+        let (store, doc) = await read(rig)
+        let id = doc.tickets[0].id
+        rig.mode("slow")
+        store.hostReader.read("test-host")
+        await waitFor("a read under way") { rig.sshCalls.count == 2 }
+        rig.mode("")
+        let act = Task { await store.hostReader.act(.cancel(RobosledID(id)!), on: "test-host") }
+        await waitFor("the cancel") { !rig.robosledCalls.isEmpty }
+        rig.mode("slow2")
+        rig.release()
+        await waitFor("the read after it") { rig.sshCalls.count == 4 }
+        #expect(detail(store)?.waiting.first { $0.id == id }?.state == "Cancelling on test-host…")
+        #expect(store.hostReader.blocked("test-host") == "waiting for test-host")
+        try rig.edit { raw in raw["tickets"] = (raw["tickets"] as! [[String: Any]]).filter { $0["id"] as? String != id } }
+        rig.release("slow2")
+        await act.value
+        #expect(detail(store)?.waiting.map(\.id) == doc.tickets.dropFirst().map(\.id) && store.hostReader.blocked("test-host") == nil)
+        #expect(store.hostReader.machines["test-host"]?.rereads == 1 && rig.robosledCalls == ["cancel \(id)"])
     }
 
     // Mutation: a 10 min staleness gate; the minute-old reading still acts, red. Mutation: set no

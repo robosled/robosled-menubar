@@ -39,6 +39,12 @@ All notable changes to this project are recorded here. The format follows
 - The outside list offers Force Quit once to the keyboard and VoiceOver, not twice.
 - On another machine, another user's copy of an app is not counted in your app's row, and the bar
   opens the outside block also when its reading failed, to say why.
+- What an app of the outside list has in RAM no longer counts the memory its processes share once for
+  each of them, so "at least" what quitting it frees is not too much.
+- After an action on another machine, its job reads "Cancelling on …" until a reading begun after the
+  action. A reading already under way could show the job as it was before.
+- On another machine, the outside list says what its largest apps have in RAM, not what quitting them
+  frees, as nothing quits from here; and on Linux it no longer names a compressor.
 - Settings shows "local build" for an app built without a version.
 - A job's row no longer grows when the pointer shows its Stop or Cancel, which moved the rows below.
 - Update no longer reopens the app when the one on disk is not newer, and links to the release page

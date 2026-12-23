@@ -2,8 +2,8 @@
 # Stands in for ssh in the app's tests and connects nowhere. It logs its arguments to
 # $FAKE_SSH_LOG, checks the options and the `--`, then runs the remote string in a cleared
 # environment whose PATH finds the fake robosled in bin/ beside it first and whose HOME is the
-# empty home/ beside it. $FAKE_SSH_MODE makes it act as ssh does when things go wrong; "slow" waits
-# until the test creates the file go beside it.
+# empty home/ beside it. $FAKE_SSH_MODE makes it act as ssh does when things go wrong; "slow" and "slow2"
+# wait until the test creates the file go-slow or go-slow2 beside it.
 dir=$(cd "$(dirname "$0")" && pwd -P)
 line=$(for a in "$@"; do printf '%s\037' "$a"; done)
 printf '%s\n' "$line" >> "$FAKE_SSH_LOG" # one write, so hosts read in parallel log whole lines
@@ -17,7 +17,7 @@ case "$FAKE_SSH_MODE" in
 connect) echo "ssh: connect to host $host port 22: Connection refused" >&2; exit 255 ;;
 auth) echo "$host: Permission denied (publickey,password)." >&2; exit 255 ;;
 sleep) exec sleep 30 ;;
-slow) while [ ! -e "$dir/go" ]; do sleep 0.01; done ;;
+slow*) while [ ! -e "$dir/go-$FAKE_SSH_MODE" ]; do sleep 0.01; done ;;
 esac
 # The outside read's fixed command answers a made-up table: no real ps runs.
 # $FAKE_PS: "fail" exits 1 as a ps that could not run, "junk" prints no uid first.
