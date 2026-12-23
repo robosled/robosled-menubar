@@ -178,6 +178,23 @@ import Testing
         #expect(kill(pid, 0) == -1 && errno == ESRCH)
     }
 
+    // A child that takes the first interrupt and ends at the second. Mutation: send it once; the child
+    // ends by itself, with 5, red. Mutation: send SIGTERM; it ends with 4, red.
+    @Test func aStoppedRunIsInterruptedUntilItEnds() async throws {
+        let ready = try temporaryDirectory().appending(path: "ready")
+        defer { try? FileManager.default.removeItem(at: ready.deletingLastPathComponent()) }
+        let script = "trap 'n=$((n+1)); [ $n = 2 ] && exit 3' INT; trap 'exit 4' TERM; : >\"$READY\"; i=0; while [ $((i+=1)) -lt 1000 ]; do sleep 0.01; done; exit 5"
+        let run = Task {
+            await Runner.$stoppable.withValue(true) {
+                await Runner.spawn(URL(filePath: "/bin/sh"), ["-c", script], ["READY": ready.path], .seconds(3600),
+                                   wait: { d in try? await Task.sleep(for: d == .seconds(10) ? .milliseconds(20) : d) })
+            }
+        }
+        await eventually { FileManager.default.fileExists(atPath: ready.path) }
+        run.cancel()
+        #expect(await run.value.exitCode == 3)
+    }
+
     /// What the test's clock and its cancellation share with a run.
     private final class RunWatch: Sendable {
         let child = Mutex<pid_t>(0), waits = Mutex(0), finished = Mutex(false)

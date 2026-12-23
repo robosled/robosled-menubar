@@ -4,14 +4,17 @@ import Synchronization
 import Testing
 @testable import RobosledKit
 
-/// A `robosled` file of its own and a symlink to it: the same file by device and inode.
-private struct Binary {
+/// A `robosled` file of its own and a symlink to it: the same file by device and inode. Kept by a
+/// test's suite, and removed with it.
+private final class Binary {
     let binary: RobosledBinary
     let link: URL
 
+    deinit { try? FileManager.default.removeItem(at: link.deletingLastPathComponent()) }
+
     init() throws {
         let dir = try temporaryDirectory(), file = dir.appending(path: "robosled")
-        try Data("#!/bin/sh\n".utf8).write(to: file)
+        try script(file)
         link = dir.appending(path: "link")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
         binary = RobosledBinary(url: file, version: Version(0, 8, 0))
@@ -51,9 +54,10 @@ private func facts(_ exe: URL, startS: Int64 = admittedS, arguments: [String] = 
 }
 
 @Suite(.timeLimit(.minutes(1))) struct StopTests {
+    private let b = try! Binary()
+
     // Mutation: return `.ready` for a missing hold (skip the lookup); nothing is gone, red.
     @Test func aHoldThatEndedIsGoneAndNothingIsSignalled() async throws {
-        let b = try Binary()
         let data = try status { $0.removeAll { $0["name"] as? String == longName } }
         let inspector = FakeInspector(facts(b.link))
         let check = await prepareStop(holdName: longName, using: b.binary, runner: statusRunner(data), inspector: inspector)
@@ -65,7 +69,6 @@ private func facts(_ exe: URL, startS: Int64 = admittedS, arguments: [String] = 
 
     // Mutation: drop the `stoppable` guard; a hold status no longer offers to stop is ready, red.
     @Test func aHoldNoLongerStoppableChanged() async throws {
-        let b = try Binary()
         let data = try status { h in for i in h.indices { h[i]["stoppable"] = false } }
         let check = await prepareStop(holdName: longName, using: b.binary, runner: statusRunner(data), inspector: FakeInspector(facts(b.link)))
         #expect(check == .changed)
@@ -75,7 +78,6 @@ private func facts(_ exe: URL, startS: Int64 = admittedS, arguments: [String] = 
     // start time read (`started:` dropped); the log would say `started unknown`, red. Mutation (M3):
     // refuse without the pid read (`pid:` dropped); the log would pair the row's pid with it, red.
     @Test func anotherExecutableIsRefused() async throws {
-        let b = try Binary()
         let check = await prepareStop(
             holdName: longName, using: b.binary, runner: statusRunner(try status()),
             inspector: FakeInspector(facts(URL(filePath: "/bin/ls"))))
@@ -91,7 +93,6 @@ private func facts(_ exe: URL, startS: Int64 = admittedS, arguments: [String] = 
         (admittedS + 60, false), (admittedS + 3, false), (admittedS + 2, true), (admittedS - 8, true), (admittedS - 600, true),
     ] as [(Int64, Bool)])
     func theProcessMayNotStartAfterItsHold(_ startS: Int64, _ ready: Bool) async throws {
-        let b = try Binary()
         let check = await prepareStop(
             holdName: longName, using: b.binary, runner: statusRunner(try status()),
             inspector: FakeInspector(facts(b.binary.url, startS: startS)))
@@ -101,7 +102,6 @@ private func facts(_ exe: URL, startS: Int64 = admittedS, arguments: [String] = 
 
     // Mutation: treat unreadable facts as a pass (`?? facts(...)`); red.
     @Test func unreadableFactsAreRefused() async throws {
-        let b = try Binary()
         let check = await prepareStop(holdName: longName, using: b.binary, runner: statusRunner(try status()), inspector: FakeInspector(nil))
         #expect(check == .refused("the process could not be read", pid: longPID) && check.read.pid == longPID && check.read.started == nil)
     }
@@ -109,7 +109,6 @@ private func facts(_ exe: URL, startS: Int64 = admittedS, arguments: [String] = 
     // Mutation: widen the range to `0...`; pid 0 and 1 reach the inspector, which says yes, red.
     @Test(arguments: [Int64(0), 1, -5, Int64(Int32.max) + 1])
     func aPidOutOfRangeIsRefused(_ pid: Int64) async throws {
-        let b = try Binary()
         let data = try status { h in for i in h.indices where h[i]["name"] as? String == longName { h[i]["pid"] = pid } }
         let inspector = FakeInspector(facts(b.link))
         let check = await prepareStop(holdName: longName, using: b.binary, runner: statusRunner(data), inspector: inspector)
@@ -119,7 +118,6 @@ private func facts(_ exe: URL, startS: Int64 = admittedS, arguments: [String] = 
 
     // Mutation: return `.ready` when `status` gives no document; red.
     @Test func noStatusIsRefused() async throws {
-        let b = try Binary()
         let runner = Recorder { _ in RunResult(exitCode: 70) }.runner
         let check = await prepareStop(holdName: longName, using: b.binary, runner: runner, inspector: FakeInspector(facts(b.link)))
         #expect(check == .refused("status could not be read"))
@@ -129,7 +127,6 @@ private func facts(_ exe: URL, startS: Int64 = admittedS, arguments: [String] = 
     // SIGTERM, red. Mutation (M3): `.changed(started: facts.startSeconds)`, the check's start time,
     // not the one read right before the signal; red.
     @Test func factsThatChangeBeforeTheSignalSendNothing() async throws {
-        let b = try Binary()
         let inspector = FakeInspector(facts(b.link), facts(URL(filePath: "/bin/ls"), startS: admittedS + 30))
         let check = await prepareStop(holdName: longName, using: b.binary, runner: statusRunner(try status()), inspector: inspector)
         guard case .ready = check else { Issue.record("\(check)"); return }
@@ -140,7 +137,6 @@ private func facts(_ exe: URL, startS: Int64 = admittedS, arguments: [String] = 
 
     // Mutation: send SIGKILL in `sendStop`; red.
     @Test func everythingCheckedSendsSIGTERMToThatPid() async throws {
-        let b = try Binary()
         let inspector = FakeInspector(facts(b.link))
         let check = await prepareStop(holdName: longName, using: b.binary, runner: statusRunner(try status()), inspector: inspector)
         #expect(check == .ready(pid: longPID, facts: facts(b.link)))
@@ -162,7 +158,6 @@ private func facts(_ exe: URL, startS: Int64 = admittedS, arguments: [String] = 
     // Mutation: `recheck` returns `again` whatever it is; the other command line passes, red.
     // Mutation: `.differs` with the pid shown; the moved pid is not the one in the line, red.
     @Test func aRecheckStandsOnlyForTheCommandLineShown() throws {
-        let b = try Binary()
         let shown = StopCheck.ready(pid: longPID, facts: facts(b.link))
         #expect(recheck(shown, shown: shown) == shown)
         let other = facts(b.link, arguments: ["robosled", "run", "--", "other"])
@@ -193,11 +188,12 @@ private final class Click: Sendable {
 
 /// The R5 order: check, ask, check again, compare with what was shown, read the facts, send.
 @Suite(.timeLimit(.minutes(1))) struct StopOrderTests {
+    private let b = try! Binary()
+
     // Mutation: check again before asking (the second `prepareStop` above `ask`); the question
     // comes after two `status` runs, red. Mutation: skip the second check (`let checked = shown`);
     // one `status` run in all, red.
     @Test func everythingCheckedSendsOneSIGTERMToThePidShown() async throws {
-        let b = try Binary()
         let (runner, click) = (Recorder { _ in RunResult(exitCode: 0, stdout: try! status()) }, Click(true))
         let end = await click.stop(b, runner, FakeInspector(facts(b.link)))
         #expect(end == .signalled(.sent, .ready(pid: longPID, facts: facts(b.link))))
@@ -208,7 +204,6 @@ private final class Click: Sendable {
 
     // Mutation: send whatever the answer (drop `guard await ask`); red.
     @Test func aDeclinedConfirmationSendsNothing() async throws {
-        let b = try Binary()
         let (runner, click) = (Recorder { _ in RunResult(exitCode: 0, stdout: try! status()) }, Click(false))
         #expect(await click.stop(b, runner, FakeInspector(facts(b.link))) == .declined(.ready(pid: longPID, facts: facts(b.link))))
         #expect(click.nothingSent && runner.count == 1)
@@ -217,7 +212,6 @@ private final class Click: Sendable {
     // The R5 mutation: `recheck → checked` (use the second check as it is, not compared with what
     // was shown); the process with another command line gets SIGTERM, red.
     @Test func factsThatChangeBetweenTheChecksSendNothing() async throws {
-        let b = try Binary()
         let other = facts(b.link, arguments: ["robosled", "run", "--", "rm", "-rf", "/tmp/x"])
         let click = Click(true)
         let end = await click.stop(b, Recorder { _ in RunResult(exitCode: 0, stdout: try! status()) }, FakeInspector(facts(b.link), other))
@@ -229,7 +223,6 @@ private final class Click: Sendable {
     // SIGTERM, red. Mutation (M3): `recheck` returns `.changed` for it, as before; the end carries
     // neither the pid nor the start time the second check read, and the line took the row's pid, red.
     @Test func aPidThatChangesBetweenTheChecksGetsNothing() async throws {
-        let b = try Binary()
         let moved = try status { h in for i in h.indices where h[i]["name"] as? String == longName { h[i]["pid"] = Int64(longPID) + 1 } }
         let runs = Mutex(0)
         let runner = Recorder { _ in RunResult(exitCode: 0, stdout: runs.withLock { $0 += 1; return $0 } == 1 ? try! status() : moved) }
@@ -243,7 +236,6 @@ private final class Click: Sendable {
     // N3: refused at the second check, the end carries that check, with its start time, never the
     // first's. Mutation: `.notSent(shown, …)`; the start time is the first check's, red.
     @Test func aRefusalAtTheSecondCheckCarriesItsOwnStartTime() async throws {
-        let b = try Binary()
         let click = Click(true)
         let end = await click.stop(b, Recorder { _ in RunResult(exitCode: 0, stdout: try! status()) },
                                    FakeInspector(facts(b.link), facts(b.link, startS: admittedS + 60)))
@@ -255,7 +247,6 @@ private final class Click: Sendable {
     // N1: refused at the first check, nothing is asked and the end carries the start time read.
     // Mutation: refuse another executable without `started:`; red.
     @Test func aRefusalAtTheFirstCheckAsksNothing() async throws {
-        let b = try Binary()
         let click = Click(true)
         let end = await click.stop(b, Recorder { _ in RunResult(exitCode: 0, stdout: try! status()) }, FakeInspector(facts(URL(filePath: "/bin/ls"))))
         #expect(end == .notAsked(.refused("the process runs another executable", pid: longPID, started: admittedS)))
@@ -266,7 +257,6 @@ private final class Click: Sendable {
     // that changed after the second check gets SIGTERM, red. The end carries the start time of
     // that last read (M3), not the second check's.
     @Test func factsThatChangeAfterTheSecondCheckSendNothing() async throws {
-        let b = try Binary()
         let click = Click(true)
         let end = await click.stop(b, Recorder { _ in RunResult(exitCode: 0, stdout: try! status()) },
                                    FakeInspector(facts(b.link), facts(b.link), facts(URL(filePath: "/bin/ls"), startS: admittedS + 30)))
@@ -331,13 +321,14 @@ private final class Click: Sendable {
 }
 
 @Suite(.timeLimit(.minutes(1))) struct CancelTests {
+    private let b = try! Binary()
+
     private let id = "01794508102858434000-0000092767-000001"
     private var cid: RobosledID { RobosledID(id)! }
 
     // One builder here and on another machine. Mutation: build the arguments here again, with
     // v1's `--`; the arguments differ, red.
     @Test func exit0IsRequested() async throws {
-        let b = try Binary()
         let fake = Recorder { _ in RunResult(exitCode: 0) }
         #expect(await cancel(cid, using: b.binary, runner: fake.runner) == .requested)
         #expect(fake.args == [["cancel", id]])
@@ -345,7 +336,6 @@ private final class Click: Sendable {
 
     // Mutation: return `.failed(.failed(exitCode: 75))` for 75; no new reading, red.
     @Test func exit75ReadsStatusAgain() async throws {
-        let b = try Binary()
         let after = try Fixture.data("status-queue.json") { doc in
             doc["tickets"] = (doc["tickets"] as! [[String: Any]]).filter { $0["id"] as? String != id }
         }
@@ -360,7 +350,6 @@ private final class Click: Sendable {
     // Mutation: drop the timeout branch; the run stopped at its timeout reads as failed with exit
     // 143, and the alert says nothing was withdrawn, red.
     @Test func aTimeoutIsItsOwnFailure() async throws {
-        let b = try Binary()
         let fake = Recorder { _ in RunResult(exitCode: 143, timedOut: true) }
         #expect(await cancel(cid, using: b.binary, runner: fake.runner) == .failed(.timedOut))
         #expect(fake.count == 1)
@@ -378,7 +367,6 @@ private final class Click: Sendable {
 
     // Mutation: treat every non-zero exit as refused; 70 reads status again, red.
     @Test func exit70Failed() async throws {
-        let b = try Binary()
         let fake = Recorder { _ in RunResult(exitCode: 70) }
         #expect(await cancel(cid, using: b.binary, runner: fake.runner) == .failed(.failed(exitCode: 70)))
         #expect(fake.count == 1)

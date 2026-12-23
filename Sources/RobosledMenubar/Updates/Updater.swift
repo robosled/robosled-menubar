@@ -177,7 +177,8 @@ final class Updater {
             let r = await run.value
             upgrading = nil
             let after = await Brew.installed(c, brew: brew, runner: runner)
-            if r.exitCode == 0, !r.timedOut, let after, !after.isEmpty, after != before || c == .menubar && waitsToReopen {
+            // Also after Stop: brew may take the interrupt between two steps and finish all the same.
+            if r.exitCode == 0, let after, !after.isEmpty, after != before || c == .menubar && waitsToReopen {
                 Log.actions.say("brew upgrade \(c.tapName): \(before) to \(after)")
                 let reopened = c == .menubar ? await relaunch() : true
                 said.append(Said(component: c, text: "Updated \(c.title) to \(after)." + (reopened ? "" : " It did not reopen by itself: quit Robosled and open it again to use it.")))
@@ -195,7 +196,12 @@ final class Updater {
                 said.append(Said(component: c, text: "brew upgrade \(c.brewName) failed (\(why))\(last.isEmpty ? "" : ": " + SafeText.display(last))"))
                 Log.actions.say("brew upgrade \(c.tapName) failed (\(why))", failure: true)
             }
-            if run.isCancelled { return }
+            if run.isCancelled { // the app's own update, which comes after robosled's, is dropped too
+                if c == .robosled, offers.contains(where: { $0.component == .menubar }) {
+                    said.append(Said(component: .menubar, text: "The menu bar was not updated: press Update for it."))
+                }
+                return
+            }
         }
     }
 

@@ -43,6 +43,7 @@ private final class UpdateRig: Sendable {
                 echo "$name $(cat "$d/has-$name")"; exit 0 ;;
             upgrade)
                 echo "==> Upgrading $name"
+                [ -s "$d/hangs" ] && trap : INT # goes on once its child has ended
                 [ -f "$d/hangs" ] && sh -c 'echo downloading; exec sleep 100'
                 code=$(cat "$d/upgrade-exit")
                 [ "$code" = 0 ] || { echo "upgrade failed here" >&2; exit "$code"; }
@@ -474,11 +475,28 @@ private final class UpdateRig: Sendable {
         updater.stop()
         #expect(!updater.canStop && updater.progress == "Stopping brew…")
         await update.value
-        #expect(updater.said.map(\.text) == ["Stopped brew upgrade robosled. It may be half done: press Update to run it again."])
+        #expect(updater.said.map(\.text) == ["Stopped brew upgrade robosled. It may be half done: press Update to run it again.",
+                                              "The menu bar was not updated: press Update for it."])
         #expect(updater.progress == nil && rig.calls.filter { $0.hasPrefix("upgrade") }.count == 1)
         try FileManager.default.removeItem(at: hangs)
         await updater.update()
         #expect(updater.said.first?.text == "Updated robosled to 2.0.0.")
+    }
+
+    // † A brew that takes the interrupt and still finishes its upgrade, as it may between two steps.
+    // Mutation: say "Stopped" of any run that was stopped; red, and the app does not reopen, red.
+    @Test(arguments: [("v1.1.0", ["Updated robosled to 2.0.0.", "The menu bar was not updated: press Update for it."], 0),
+                      ("v1.0.0", ["Updated menu bar to 2.0.0."], 1)])
+    func anUpgradeThatEndsAfterStopIsAnUpdate(_ robosled: String, _ said: [String], _ relaunched: Int) async throws {
+        let rig = try UpdateRig(robosled: robosled, brewHas: ["robosled": "1.0.0", "robosled-menubar": "0.4.0"])
+        try "goes on".write(to: rig.dir.appending(path: "bin/hangs"), atomically: true, encoding: .utf8)
+        let updater = await rig.updater { _ in true }
+        await updater.check()
+        let update = Task { await updater.update() }
+        await waitFor("brew's child") { (try? String(contentsOf: rig.log, encoding: .utf8))?.hasSuffix("downloading\n") == true }
+        updater.stop()
+        await update.value
+        #expect(updater.said.map(\.text) == said && rig.relaunched.withLock { $0 } == relaunched)
     }
 
     // brew writes to a file in the app's caches, not to the app's pipes, so a quit does not end it
