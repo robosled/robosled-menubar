@@ -17,6 +17,8 @@ package enum Component: String, Sendable, CaseIterable, Codable {
     package var brewName: String { self == .robosled ? "robosled" : "robosled-menubar" }
     package var brewKind: String { self == .robosled ? "--formula" : "--cask" }
     package var tapName: String { "robosled/tap/" + brewName }
+    /// Its latest release. A fixed page: nothing from the API's answer is in it.
+    package var releasePage: URL { URL(string: "https://github.com/\(repository)/releases/latest")! }
 }
 
 extension Version {
@@ -153,18 +155,20 @@ package enum Brew {
         (URL(filePath: "/bin/sh"), ["-c", #"log=$1; shift; exec "$@" >"$log" 2>&1"#, "sh", log.path, brew.path] + args)
     }
 
-    /// The command to run in Terminal for a `robosled` not installed with Homebrew: the README's
-    /// `install.sh` line for one in `~/.local/bin`, the tap's otherwise. Shown, never run.
-    package static func manual(robosledAt: URL?, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String {
-        let local = Locate.localBin(home).path
-        if let path = robosledAt?.deletingLastPathComponent().path, path == local || path + "/" == local {
-            return "curl -fsSL https://raw.githubusercontent.com/robosled/robosled/main/install.sh | sh"
-        }
-        return "brew install " + Component.robosled.tapName
+    /// The app the cask installed, by the link Homebrew leaves to it under its Caskroom; nil without one.
+    package static func app(_ brew: URL) -> String? {
+        let room = URL(filePath: prefix(brew)).appending(path: "Caskroom/" + Component.menubar.brewName)
+        return ((try? FileManager.default.contentsOfDirectory(at: room, includingPropertiesForKeys: nil)) ?? [])
+            .map { $0.appending(path: "Robosled.app") }.first { FileManager.default.fileExists(atPath: $0.path) }?.resolvingSymlinksInPath().path
     }
 
-    /// Where an app Homebrew did not install, the release's zip, gets its update: the app's latest
-    /// release, whose zip replaces it. `brew install --cask` refuses an app already in place that
-    /// it did not install. A fixed page: nothing from the API's answer is in it.
-    package static let releasePage = URL(string: "https://github.com/robosled/robosled-menubar/releases/latest")!
+    /// Installs robosled where there is none. Shown, never run.
+    package static let install = "brew install " + Component.robosled.tapName
+
+    /// The README's `install.sh` line, for a `robosled` in `~/.local/bin`; nil for one elsewhere,
+    /// which it would leave in use. Shown, never run.
+    package static func installScript(for robosled: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String? {
+        let (path, local) = (robosled.deletingLastPathComponent().path, Locate.localBin(home).path)
+        return path == local || path + "/" == local ? "curl -fsSL https://raw.githubusercontent.com/robosled/robosled/main/install.sh | sh" : nil
+    }
 }

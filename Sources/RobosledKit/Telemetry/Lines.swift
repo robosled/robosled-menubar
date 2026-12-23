@@ -85,7 +85,6 @@ package struct EventLine: JSONLine, Sendable, Equatable {
 
     package struct Waiting: Decodable, Sendable, Equatable {
         package let reason: String
-        package let noPass: String?
         /// The ticket examined ahead of it; absent for the head.
         package let ahead: String?
         /// Absent when the waiter's snapshot failed.
@@ -93,13 +92,12 @@ package struct EventLine: JSONLine, Sendable, Equatable {
 
         enum CodingKeys: String, CodingKey {
             case reason
-            case noPass = "no_pass"
             case ahead
             case roomMiB = "room_mib"
         }
 
-        package init(reason: String, noPass: String? = nil, ahead: String? = nil, roomMiB: Int64? = nil) {
-            (self.reason, self.noPass, self.ahead, self.roomMiB) = (reason, noPass, ahead, roomMiB)
+        package init(reason: String, ahead: String? = nil, roomMiB: Int64? = nil) {
+            (self.reason, self.ahead, self.roomMiB) = (reason, ahead, roomMiB)
         }
     }
 
@@ -185,7 +183,7 @@ extension EventLine.Waiting {
     package init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
-            reason: try c.decode(String.self, forKey: .reason), noPass: try c.decodeIfPresent(String.self, forKey: .noPass),
+            reason: try c.decode(String.self, forKey: .reason),
             ahead: try c.decodeIfPresent(String.self, forKey: .ahead), roomMiB: try c.decodeIfPresent(.roomMiB, in: Clamp.signed))
     }
 }

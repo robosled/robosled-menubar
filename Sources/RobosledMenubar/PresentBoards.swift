@@ -31,7 +31,7 @@ struct IconBoard: View {
 struct ChipBoard: View {
     private let chips: [(String, (text: String, tone: ReasonTone?)?)] = [
         ("room_short", .init(reason: "room_short", roomMiB: 2048)), ("behind_head", .init(reason: "behind_head")),
-        ("behind_head too_long", .init(reason: "behind_head", noPass: "too_long")), ("behind_ticket", .init(reason: "behind_ticket")),
+        ("behind_ticket", .init(reason: "behind_ticket")),
         ("section_busy", .init(reason: "section_busy")), ("watch_level", .init(reason: "watch_level")),
         ("watch_spacing", .init(reason: "watch_spacing")), ("restart_calm", .init(reason: "restart_calm")),
         ("quiet, no quiet hold", .init(reason: "quiet")), ("idle_growing", .init(reason: "idle_growing")),
