@@ -4,6 +4,13 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Stop, beside "Updating … with Homebrew…", interrupts a `brew upgrade` that hangs, once confirmed, and
+  Update can be pressed again. Until now only quitting the app gave Update back.
+
 ## v0.4.2 (2026-12-23)
 
 ### Removed

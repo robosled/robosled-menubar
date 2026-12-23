@@ -40,6 +40,9 @@ final class Updater {
     private(set) var progress: String?
     /// What the last update did.
     private(set) var said: [Said] = []
+    /// The `brew upgrade` running now, until it ends or is being stopped.
+    private var upgrading: (component: Component, run: Task<RunResult, Never>)?
+    var canStop: Bool { upgrading != nil }
 
     @ObservationIgnored private let fetch: Fetch?
     @ObservationIgnored private let runner: Runner
@@ -51,6 +54,7 @@ final class Updater {
     @ObservationIgnored private let appPath: String
     @ObservationIgnored private let log: URL
     @ObservationIgnored private let relaunch: @MainActor () async -> Bool
+    @ObservationIgnored private let ask: @MainActor (AlertText.Alert) -> Bool
     @ObservationIgnored private(set) var loop: Task<Void, Never>?
 
     private static let enabledKey = "checksForUpdates", recordKey = "updateCheck"
@@ -63,9 +67,10 @@ final class Updater {
          brew: @escaping () -> URL? = { Brew.find() },
          appPath: String = Bundle.main.bundlePath,
          log: URL = Updater.logFile,
-         relaunch: @escaping @MainActor () async -> Bool = Updater.relaunchApp) {
+         relaunch: @escaping @MainActor () async -> Bool = Updater.relaunchApp,
+         ask: @escaping @MainActor (AlertText.Alert) -> Bool = Confirm.ask) {
         (self.fetch, self.runner, self.defaults, self.clock, self.sleep) = (fetch, runner, defaults, clock, sleep)
-        (self.installed, self.brew, self.appPath, self.log, self.relaunch) = (installed, brew, appPath, log, relaunch)
+        (self.installed, self.brew, self.appPath, self.log, self.relaunch, self.ask) = (installed, brew, appPath, log, relaunch, ask)
         enabled = defaults?.object(forKey: Self.enabledKey) as? Bool ?? true
         record = defaults?.data(forKey: Self.recordKey).flatMap { try? JSONDecoder().decode(UpdateRecord.self, from: $0) } ?? UpdateRecord()
     }
@@ -137,7 +142,7 @@ final class Updater {
     /// this Mac's `brew` installed the copy in use, else by showing the command to run or the
     /// release page. Said to be updated only when the version Homebrew has installed
     /// changed: `brew upgrade` also succeeds when its tap does not have the release yet. Each
-    /// brew is waited for up to a week, the next after it; its output goes to `log`, so quitting
+    /// brew is waited for up to a week or until `stop`, the next after it; its output goes to `log`, so quitting
     /// the app does not stop it.
     func update() async {
         let offers = self.offers
@@ -165,7 +170,12 @@ final class Updater {
             // A brew an earlier app left running keeps the old file; this one gets its own.
             try? FileManager.default.removeItem(at: log)
             let (sh, args) = Brew.logged(brew, Brew.upgrade(c), log: log)
-            let r = await runner.run(sh, args, environment: nil, timeout: .seconds(7 * 24 * 60 * 60))
+            let run = Task { [runner] in
+                await Runner.$stoppable.withValue(true) { await runner.run(sh, args, environment: nil, timeout: .seconds(7 * 24 * 60 * 60)) }
+            }
+            upgrading = (c, run)
+            let r = await run.value
+            upgrading = nil
             let after = await Brew.installed(c, brew: brew, runner: runner)
             if r.exitCode == 0, !r.timedOut, let after, !after.isEmpty, after != before || c == .menubar && waitsToReopen {
                 Log.actions.say("brew upgrade \(c.tapName): \(before) to \(after)")
@@ -174,6 +184,9 @@ final class Updater {
             } else if r.exitCode == 0, !r.timedOut {
                 said.append(Said(component: c, text: "Homebrew has no newer \(c.title) than \(before) yet. It reads its taps about once a day; to read them now, run this in Terminal, then press Update again:", command: "brew update"))
                 Log.actions.say("brew upgrade \(c.tapName): still \(before)", failure: true)
+            } else if run.isCancelled {
+                said.append(Said(component: c, text: "Stopped brew upgrade \(c.brewName). It may be half done: press Update to run it again."))
+                Log.actions.say("brew upgrade \(c.tapName) stopped, as asked")
             } else {
                 // brew's own words are in the log; on stderr is only why `sh` could not open it.
                 let words = r.stderr.isEmpty ? (try? Data(contentsOf: log)) ?? Data() : r.stderr
@@ -182,7 +195,15 @@ final class Updater {
                 said.append(Said(component: c, text: "brew upgrade \(c.brewName) failed (\(why))\(last.isEmpty ? "" : ": " + SafeText.display(last))"))
                 Log.actions.say("brew upgrade \(c.tapName) failed (\(why))", failure: true)
             }
+            if run.isCancelled { return }
         }
+    }
+
+    /// Stops the `brew upgrade` under way, and the components after it, once the person confirms.
+    func stop() {
+        guard let (c, run) = upgrading, ask(AlertText.stopUpdate(c)), upgrading?.run == run else { return }
+        (upgrading, progress) = (nil, "Stopping brew…")
+        run.cancel()
     }
 
     /// Where `brew upgrade` writes, one run at a time: the app's caches.
