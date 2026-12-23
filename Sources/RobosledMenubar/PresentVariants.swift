@@ -168,7 +168,8 @@ extension Present {
         .init(name: "compressed", fixture: "v2-busy", change: {
             edit(&$0, "mem") { $0.merge(["headroom_mib": 14070, "room_mib": 3584, "free_mib": 3584, "reserved_mib": 9344]) { $1 } }
             edit(&$0, "holds") { h in
-                let (footprint, need, asked) = [3174: (2400, 3200, 8192), 1200: (900, 1536, 1536), 5000: (3750, 4608, 4608)][h["footprint_mib"] as? Int ?? 0]!
+                let sizes = ["check@web-app": (2400, 3200, 8192), "api:test": (900, 1536, 1536), "e2e@web-app": (3750, 4608, 4608)]
+                guard let (footprint, need, asked) = sizes[h["label"] as? String ?? ""] else { return }
                 h.merge(["footprint_mib": footprint, "need_mib": need, "asked_mib": asked]) { $1 }
                 if h["target_mib"] != nil { h["target_mib"] = 2304 }
             }
