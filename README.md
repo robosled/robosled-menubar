@@ -51,7 +51,7 @@ macOS groups an app's processes: `com.docker.sailor` is Docker VMM,
 `com.apple.Virtualization.VirtualMachine` Apple Virtualization, and `qemu-system-…` QEMU. A Docker
 Desktop whose VM runs under another name, as older releases' Docker VMM may, is not told.
 
-After 0.4.2 Docker keeps its own part of the bar on those backends too: what the VM has in RAM, from
+From 0.4.2 Docker keeps its own part of the bar on those backends too: what the VM has in RAM, from
 the process table, as outside's parts are counted; its compressed pages are in the compressor's part.
 On Docker VMM the part is the VM's footprint, as robosled gives it, which counts compressed pages at
 full size. Another program's VM, such as Lima's or UTM's, is never taken for Docker's: it stays in
@@ -225,7 +225,7 @@ the system's cut of a long line takes the name, not the facts. For robosled's ow
 
 ## How it compares
 
-As of 0.4.1 (December 2026):
+As of 0.4.2 (December 2026):
 
 - **Activity Monitor**, built into macOS, lists every process with its memory and compressed
   memory, and has CPU, energy, disk and network tabs. It does not know robosled's jobs: what waits

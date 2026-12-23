@@ -4,7 +4,7 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.4.2 (2026-12-23)
 
 ### Removed
 
@@ -49,11 +49,6 @@ All notable changes to this project are recorded here. The format follows
 - A job's row no longer grows when the pointer shows its Stop or Cancel, which moved the rows below.
 - Update no longer reopens the app when the one on disk is not newer, and links to the release page
   for a robosled put under Homebrew's folder by hand.
-
-## v0.4.2 (2026-12-16)
-
-### Fixed
-
 - What Update said, such as the command to run in Terminal, now goes once that release is
   installed. It stayed under the header until the app quit, as with nothing newer there is no
   Update to press again.
