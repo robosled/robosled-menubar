@@ -96,7 +96,8 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
         let m = DockerModel(try reading(docker { d in
             d["vm"] = ["mem_mib": 16009, "identified": false, "footprint_mib": 16494]
         }))
-        #expect(m.onMac == "A 15.6 GiB VM; its process was not found on the Mac")
+        // robosled finds none, or two it cannot tell apart. Mutation: say none was found; red.
+        #expect(m.onMac == "A 15.6 GiB VM; its process on the Mac could not be told")
         // Mutation: the parts from the raw `footprint_mib`; red.
         #expect(m.bar.isEmpty)
     }
@@ -135,7 +136,7 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
             d["containers"] = [Any]()
         })
         let m = DockerModel(notRunning, backend: .appleVirtualization)
-        #expect(m.headline == "Docker Desktop runs on Apple Virtualization, not Docker VMM")
+        #expect(m.headline == "Docker's VM runs on Apple Virtualization framework, not Docker VMM")
         #expect(m.recommendation?.hasPrefix("Switch to Docker VMM: Apple Virtualization keeps") == true)
         #expect(m.recommendation?.hasSuffix("Settings → General → Virtual Machine Manager → Docker VMM, then Apply & restart.") == true)
         #expect(DockerModel(notRunning, backend: .qemu).recommendation?.hasPrefix("Switch to Docker VMM: Docker VMM gives") == true)
@@ -268,6 +269,16 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
         #expect(DockerSource.shown(r, taken: at(0), now: at(60)) == r)
         #expect(DockerSource.shown(r, taken: at(0), now: at(61)) == nil)
         #expect(DockerSource.shown(r, taken: nil, now: at(0)) == nil)
+    }
+
+    // The Mac's clock was set back an hour: the old reading is not drawn for that hour, and a new
+    // one is taken at once. Mutation: take a time ahead of the clock as fresh, in either; red.
+    @Test func aClockSetBackDoesNotKeepAnOldReading() async throws {
+        #expect(DockerSource.shown(try reading(), taken: at(3600), now: at(0)) == nil)
+        let source = DockerSource(runner: recorder().runner)
+        #expect(await source.read(release, at: at(3600)) != nil)
+        #expect(await source.read(release, at: at(0)) != nil)
+        #expect(await source.read(release, at: at(10)) == nil)
     }
 
     // Mutation: drop the 30 s check; the read at 10 s runs too, red.

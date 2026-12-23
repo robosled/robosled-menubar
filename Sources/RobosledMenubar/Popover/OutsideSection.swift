@@ -265,9 +265,11 @@ private struct OutsideRowView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityActions {
-            if let action { Button(action == .forceQuit ? "Force Quit…" : "Quit…") { perform(action) } }
+            if let action { Button(title(action)) { perform(action) } }
         }
     }
+
+    private func title(_ action: Quitting.Offer) -> String { action == .forceQuit ? "Force Quit…" : "Quit…" }
 
     private func perform(_ action: Quitting.Offer) { action == .forceQuit ? forceQuit() : quit() }
 
@@ -279,12 +281,13 @@ private struct OutsideRowView: View {
             Spacer(minLength: 6)
             if row.runsJobs {
                 Text("runs robosled jobs").foregroundStyle(.secondary)
-            } else if row.quits && quitsHere {
-                switch offer {
-                case .quitting: Text("Quitting…").foregroundStyle(.secondary)
-                case .forceQuit: Button("Force Quit…", action: forceQuit).controlSize(.mini)
-                case .quit: if hovered || focused || reveals { Button("Quit…", action: quit).controlSize(.mini).focusable(false) }
+            } else if let action = row.action(offer, here: quitsHere) {
+                // The row itself is the keyboard's stop and has the accessibility action.
+                if action == .forceQuit || hovered || focused || reveals {
+                    Button(title(action)) { perform(action) }.controlSize(.mini).focusable(false).accessibilityHidden(true)
                 }
+            } else if row.quits && quitsHere {
+                Text("Quitting…").foregroundStyle(.secondary)
             }
             if let bar {
                 if bar.enoughAlone { Text("enough alone").foregroundStyle(.orange) }

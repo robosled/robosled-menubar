@@ -4,6 +4,13 @@ import Foundation
 /// The timeline window as numbers and words, built from what the store holds; the views lay it
 /// out. Times are nanoseconds since the epoch, as `time_ns` counts.
 struct TimelineModel {
+    /// The spans, those that overlap or touch as one, left to right.
+    static func merged(_ spans: [(fromNS: Int64, toNS: Int64)]) -> [(fromNS: Int64, toNS: Int64)] {
+        spans.sorted { $0.fromNS < $1.fromNS }.reduce(into: []) { out, s in
+            if let last = out.last, s.fromNS <= last.toNS { out[out.count - 1].toNS = max(last.toNS, s.toNS) } else { out.append(s) }
+        }
+    }
+
     /// The visible stretch: `startNS` to `viewEndNS` is the range, and the forecast zone after it
     /// takes a fifth of the width, to `endNS`.
     let startNS: Int64
@@ -262,7 +269,7 @@ extension Store {
         let present = Set(reasons.map { Self.reasonKey($0.reason) })
         var legend = Words.reasons.filter { present.contains($0.key) }.map { (reason: $0.key, name: $0.name) }
         if present.contains("other") { legend.append((reason: "other", name: "Another reason")) }
-        return .init(waits: waits, reasons: reasons, legend: legend)
+        return .init(waits: TimelineModel.merged(waits), reasons: reasons, legend: legend)
     }
 
     /// The legend's key for a reason code: every restart reason is one.

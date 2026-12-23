@@ -329,7 +329,7 @@ extension Store {
     private func memory(_ doc: StatusDocument, _ remote: Remote?) -> MemoryModel {
         var m = MemoryModel()
         let remoteList = remote?.machine.outside?.list
-        m.outsideList = remote == nil || remoteList != nil
+        m.outsideList = remote == nil || remote?.machine.outside != nil // a failed read's block says why
         guard let mem = doc.mem else {
             m.unread = "Memory could not be read"
             return m

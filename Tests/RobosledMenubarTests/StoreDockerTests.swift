@@ -4,7 +4,7 @@ import Synchronization
 import Testing
 @testable import RobosledMenubar
 
-/// The rule that `status --docker` is asked only while the popover or the timeline is open lives
+/// The rule that `status --docker` is asked only while the popover, which draws it, is open lives
 /// in `Store.ingest`, so it is tested there, over a fake `robosled`.
 @MainActor @Suite(.timeLimit(.minutes(1))) struct StoreDockerTests {
     private final class Count: Sendable {
@@ -28,12 +28,16 @@ import Testing
         return Store(feed: Feed(find: { _ in URL(filePath: "/bin/sh") }, runner: runner, stateDir: FileManager.default.temporaryDirectory, clock: { clock.now }))
     }
 
-    // Mutation: call `refreshDocker()` outside `if !visible.isEmpty` in `ingest`; the hidden app asks, red.
-    @Test func itAsksOnlyWhileASurfaceIsVisible() async {
+    // Mutation: call `refreshDocker()` whatever is open in `ingest`; the hidden app asks, red.
+    // Mutation: call it while any surface is open; the timeline alone asks, red.
+    @Test func itAsksOnlyWhileThePopoverIsOpen() async {
         let asked = Count()
         let store = store(asked: asked)
         await store.readOnce() // it ends once whatever the reading asked for has its answer
         #expect(store.reading != nil && asked.value == 0 && store.docker == nil, "hidden")
+        store.setVisible(.timeline, true)
+        await store.readOnce()
+        #expect(asked.value == 0, "the timeline alone")
         store.setVisible(.popover, true)
         defer { store.setVisible(.popover, false) }
         await store.readOnce()

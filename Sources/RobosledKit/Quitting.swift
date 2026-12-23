@@ -61,10 +61,10 @@ package struct Quitting {
 
 extension OutsideList.Row {
     /// What the row offers now with `offer`: Quit or Force Quit, on hover and as its keyboard and
-    /// accessibility action; nil for a row that runs jobs or is never quit, one quitting, or
+    /// accessibility action; nil for a row that is never quit, as one that runs jobs, one quitting, or
     /// another machine's (`here` false).
     package func action(_ offer: Quitting.Offer, here: Bool) -> Quitting.Offer? {
-        guard here, quits, !runsJobs, offer != .quitting else { return nil }
+        guard here, quits, offer != .quitting else { return nil }
         return offer
     }
 }
