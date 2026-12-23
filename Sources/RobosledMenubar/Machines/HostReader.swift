@@ -7,7 +7,8 @@ struct Machine {
     var state = HostState()
     /// When the next read is due; nil for at once.
     var due: Date?
-    /// The action running there, and its words: "Cancelling on test-host…".
+    /// The action running there, until it fails or the read made after it ends, and its words:
+    /// "Cancelling on test-host…".
     var acting: (action: RobosledAction, words: String)?
     /// How the last action ended when it did not end well, said under the lists for 10 s.
     var note: (text: String, until: Date)?
@@ -107,7 +108,8 @@ final class HostReader {
 
     /// Runs `action` on `host`, the host captured at the click, only while no other action runs
     /// there, its last reading is at most 60 s old, and every id it carries is in that reading;
-    /// then reads it at once and 5 s later. Nothing is retried. The gate is a convenience against
+    /// then reads it at once and 5 s later; a read under way by then may show the host from before the
+    /// action, so it ends first. Nothing is retried. The gate is a convenience against
     /// a double click and old figures: it refuses nothing robosled would not, and a terminal can
     /// run the same command; on that host robosled checks what it needs. Not sent, it says why
     /// under the lists for 10 s: the gate is checked after the confirmation, which can take long.
@@ -124,10 +126,13 @@ final class HostReader {
         guard machines[host] != nil else { return } // removed meanwhile: it ends into nothing
         let note = Words.remote(outcome, host: host, action: action)
         Log.actions.say("\(action.argv[0]) on \(SafeText.display(host)): \(note ?? "done")", failure: note != nil)
-        machines[host]?.acting = nil
         machines[host]?.note = note.map { ($0, now.addingTimeInterval(Store.failureShownFor)) }
+        if note != nil { machines[host]?.acting = nil } // the note says how it went
+        await reads[host]?.value
         machines[host]?.rereads = 2
         read(host)
+        await reads[host]?.value
+        if note == nil { machines[host]?.acting = nil }
     }
 
     /// Why actions on `host` are disabled now, or nil: one runs there, or no reading is under 60 s old.

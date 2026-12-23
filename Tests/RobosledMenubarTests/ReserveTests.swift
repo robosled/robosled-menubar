@@ -68,7 +68,8 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
 
     // † Let go at 30, back at 20 while 30 is written, then the reading of 30: the knob stays at 20
     // and 20 is written after. Mutation: skip a value the reading already has (the guard this
-    // replaced); 20 is never written and the knob goes to 30, red.
+    // replaced); 20 is never written and the knob goes to 30, red. Mutation: no `reserveWriting` guard
+    // in `askReserve`; a move starts a second write beside the first, red.
     @Test func aMoveDuringTheWriteIsWrittenAfterIt() async {
         let fake = FakeRobosled()
         fake.edit { $0["mem"] = mem(20) }
@@ -77,7 +78,10 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         fake.holdsWrites.withLock { $0 = true }
         store.askReserve(30)
         await waitFor { fake.calls.count == 1 }
+        let writing = store.reserveWrite
+        store.askReserve(25)
         store.askReserve(20)
+        #expect(store.reserveWrite == writing && writing?.isCancelled == false)
         fake.edit { $0["mem"] = mem(30) }
         await store.readOnce()
         #expect(store.reservePct == 30 && store.reserveAsked == 20)
