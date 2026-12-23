@@ -41,16 +41,19 @@ import Testing
     }
 
     // Mutation: no `loop?.cancel()` in `stopPolling()`; the loop keeps the store, red at the time limit.
+    // Mutation: call `refreshDocker()` from `run(_:)` after each reading; the hidden loop asks, red.
     @Test func aStoppedStorePollsNoMore() async {
+        let asked = Count()
         weak var left: Store?
         do {
-            let store = store(asked: Count())
+            let store = store(asked: asked)
             left = store
             store.start()
             await waitFor("the first reading") { store.reading != nil }
             store.stopPolling()
         }
         await waitFor("the loop's end") { left == nil }
+        #expect(asked.value == 0, "hidden")
     }
 
     // Mutation: return `docker` from `dockerShown` without `DockerSource.shown`, or leave `dockerAt`

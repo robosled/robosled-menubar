@@ -32,6 +32,9 @@ package struct Badge: Sendable, Equatable {
 /// A running row's badges, in the row's order; two are shown and the rest go behind "+N".
 package struct Badges: Sendable, Equatable {
     package let all: [Badge]
+    /// They go on a line of their own: two marks, "container" among them, leave the command's name
+    /// no room beside Stop and the time left. By the job, whether Stop shows or not.
+    package let below: Bool
 
     package init(_ h: StatusDocument.Hold, watch: StatusDocument.Watch) {
         let stopped = h.stops == 1 ? "stopped once" : h.stops == 2 ? "stopped twice" : "stopped \(h.stops) times"
@@ -43,6 +46,7 @@ package struct Badges: Sendable, Equatable {
             h.forced ? Badge(text: "started now", tone: .cyan, hover: nil) : nil,
             h.noCPUS.map { Badge(text: "idle " + RunTimer.format($0), tone: .gray, hover: nil) },
         ].compactMap { $0 }
+        below = all.count + (h.container == true ? 1 : 0) > 1
     }
 
     package var shown: [Badge] { Array(all.prefix(2)) }

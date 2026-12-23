@@ -3,7 +3,7 @@ import AppKit
 import RobosledKit
 import SwiftUI
 
-/// The outside list's apps over `FixtureProcesses`, with made-up names: quitting one only says so.
+/// The outside list's apps over `FixtureProcesses`, with made-up names: asking one to quit only says so, and Code Studio refuses.
 let fixtureApps = [
     FixtureApp(2100, "Example Browser"), FixtureApp(2200, "Code Studio"), FixtureApp(2210, "Preview Helper"), FixtureApp(2300, "Team Chat"),
     FixtureApp(2400, "Shell Window"), FixtureApp(2500, "Docker Desktop", bundle: OutsideScan.dockerBundle, regular: false),
@@ -26,7 +26,7 @@ final class FixtureApp: RunningApp, Sendable {
 
     private func said(_ what: String) -> Bool {
         FileHandle.standardError.write(Data("fixture app \(localizedName ?? "") asked to \(what); nothing quits\n".utf8))
-        return false
+        return localizedName != "Code Studio"
     }
 }
 

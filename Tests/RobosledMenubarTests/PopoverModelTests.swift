@@ -1,3 +1,4 @@
+import AppKit
 import RobosledKit
 import SwiftUI
 import Synchronization
@@ -16,6 +17,8 @@ final class FakeRobosled: Sendable {
     private let docker = Mutex<Data?>(nil)
     /// While true, a `memory` run waits: a write in flight.
     let holdsWrites = Mutex(false)
+    /// The one value, "30%", whose write ends all the same.
+    let released = Mutex("")
     static let fixtures = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../RobosledKitTests/Fixtures")
 
     /// `fixture`: a status document of the Kit's fixtures, `status-NAME.json`, read with its
@@ -58,7 +61,7 @@ final class FakeRobosled: Sendable {
             case "report": return RunResult(exitCode: 1)
             case let word?:
                 recorded.withLock { $0.append(args) }
-                while word == "memory", holdsWrites.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(10)) }
+                while word == "memory", holdsWrites.withLock({ $0 }), released.withLock({ $0 }) != args.last { try? await Task.sleep(for: .milliseconds(10)) }
                 return answers.withLock { $0[word] } ?? RunResult(exitCode: 0)
             case nil: return RunResult(exitCode: 64)
             }
@@ -190,6 +193,22 @@ private struct Screen: ScreenFrames {
 }
 
 @MainActor @Suite(.timeLimit(.minutes(1))) struct PopoverHeightTests {
+    // The pointer on a row shows Stop, or Cancel: the row keeps its height, so nothing below moves.
+    // The busy fixture's running rows have two marks each, below the name.
+    // Mutation: drop `roomForAction` from either row; it grows with its action, red.
+    @Test func aRowKeepsItsHeightUnderThePointer() async {
+        let store = FakeRobosled().store()
+        await store.readOnce()
+        let live = store.live!, ids = live.waiting.map(\.id)
+        let rows = live.running.map { AnyView(RunningRowView(row: $0, store: store) {}) }
+            + live.waiting.enumerated().map { AnyView(WaitingRowView(row: $1, index: $0, ids: ids, store: store) {}) }
+        #expect(rows.count == 6)
+        for (i, row) in rows.enumerated() {
+            let height = { (shown: Bool) in NSHostingView(rootView: row.environment(\.revealsRowActions, shown).frame(width: 400)).fittingSize.height }
+            #expect(height(false) == height(true) && height(false) > 30, "row \(i): \(height(false)) at rest, \(height(true)) with its action")
+        }
+    }
+
     // A 13-inch MacBook Air, 956 points high and 919 below the menu bar, and a larger screen with
     // the Dock at the bottom. Mutation: cap by the whole frame; red. Mutation: a constant cap; red.
     @Test func noTallerThanItsScreensVisibleHeight() {

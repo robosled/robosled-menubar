@@ -29,6 +29,7 @@ struct WaitingRowView: View {
                 }
                 if let trailing = row.trailing { Text(trailing).font(.callout).monospacedDigit().lineLimit(1).layoutPriority(1) }
             }
+            .roomForAction(row.menu.contains(.cancel))
             HStack(spacing: 6) {
                 if row.movable && (hovering || reveal) {
                     Image(systemName: "line.3.horizontal").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)

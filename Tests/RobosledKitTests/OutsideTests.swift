@@ -16,15 +16,15 @@ private final class App: RunningApp {
     let localizedName: String?
     let bundleIdentifier: String?
     let isRegular: Bool
-    var isTerminated = false
+    var isTerminated = false, refuses = false
     var terminated = 0, forced = 0
 
     init(_ pid: pid_t, _ name: String, bundle: String? = nil, regular: Bool = true) {
         (processIdentifier, localizedName, bundleIdentifier, isRegular) = (pid, name, bundle, regular)
     }
 
-    func terminate() -> Bool { terminated += 1; return true }
-    func forceTerminate() -> Bool { forced += 1; return true }
+    func terminate() -> Bool { terminated += 1; return !refuses }
+    func forceTerminate() -> Bool { forced += 1; return !refuses }
 }
 
 private let mine: UInt32 = 501
@@ -427,8 +427,9 @@ private let dockerProcesses = [
         #expect(!declined && app.forced == 0)
         let forced = q.forceQuit(app, alert: force, now: t0 + 10, ask: yes)
         #expect(forced && app.forced == 1 && titles == ["Quit Browser?", "Force quit Browser?"])
-        // Ended meanwhile: nothing is called, and Force Quit is no longer offered.
-        app.isTerminated = true
+        // Ended while the alert is up: nothing is called. Mutation: do not read isTerminated after it; red.
+        let ended = q.forceQuit(app, alert: force, now: t0 + 10) { _ in app.isTerminated = true; return true }
+        #expect(!ended && app.forced == 1)
         let late = q.forceQuit(app, alert: force, now: t0 + 20, ask: yes)
         #expect(!late && q.offer(app, now: t0 + 20) == .quitting && app.forced == 1)
     }
@@ -439,6 +440,40 @@ private let dockerProcesses = [
         var (q, clock) = (Quitting(), t0)
         let called = q.quit(app, alert: quit, now: clock) { _ in clock += 8; return true }
         #expect(called && q.offer(app, now: t0 + 17) == .quitting && q.offer(app, now: t0 + 18) == .forceQuit)
+    }
+
+    // An app that does not take the request is said to have refused, and can be asked again; Force
+    // Quit still waits its 10 s, and is said to be refused as well.
+    // Mutation: drop terminate()'s answer; the row reads "Quitting…", red.
+    // Mutation: drop forceTerminate()'s; red. Mutation: keep the refusal once a later ask is taken; red.
+    @Test func aRefusalIsSaidAndTheAppCanBeAskedAgain() {
+        let app = App(100, "Browser")
+        app.refuses = true
+        var q = Quitting()
+        let yes = { (_: AlertText.Alert) in true }
+        #expect(!q.refused(app))
+        let asked = q.quit(app, alert: quit, now: t0, ask: yes)
+        #expect(asked && q.refused(app) && q.offer(app, now: t0 + 9.9) == .quit && q.offer(app, now: t0 + 10) == .forceQuit)
+        app.refuses = false
+        let again = q.quit(app, alert: quit, now: t0 + 5, ask: yes)
+        #expect(again && app.terminated == 2 && !q.refused(app) && q.offer(app, now: t0 + 14.9) == .quitting)
+        app.refuses = true
+        let forced = q.forceQuit(app, alert: force, now: t0 + 15, ask: yes)
+        #expect(forced && app.forced == 1 && q.refused(app) && q.offer(app, now: t0 + 15) == .forceQuit)
+    }
+
+    // The app quit and another took its pid before the next scan; a new instance of an app still
+    // running, as a scan may bring, keeps what was asked.
+    // Mutation: look the ask up by pid alone; the new app reads "Quitting…", red.
+    // Mutation: match the instance alone; the running app's new instance loses its ask, red.
+    @Test func aNewAppWithTheSamePidStartsAfresh() {
+        let (old, new) = (App(100, "Browser"), App(100, "Notes"))
+        var q = Quitting()
+        _ = q.quit(old, alert: quit, now: t0) { _ in true }
+        #expect(q.offer(new, now: t0 + 10) == .forceQuit)
+        old.isTerminated = true
+        #expect(q.offer(new, now: t0 + 1) == .quit && q.offer(new, now: t0 + 10) == .quit && !q.refused(new))
+        #expect(q.offer(old, now: t0 + 1) == .quitting)
     }
 
     // Mutation: offer Quit to every app the list shows; Finder and this app get it, red.

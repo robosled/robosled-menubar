@@ -44,22 +44,29 @@ extension Store {
         return done
     }
 
-    /// The slider moved: the latest value is written 0.4 s after the last move, one write at a time.
+    /// The slider moved: the latest value is written `reserveDelay` after the last move, one write
+    /// at a time; a move during a write waits for its end, then as long again.
     func askReserve(_ pct: Int) {
-        reserveAsked = pct
-        guard !reserveWriting else { return } // the write in flight is followed by this value
+        (reserveAsked, reserveTaken, reserveFailure) = (pct, false, nil)
+        guard !reserveWriting else { return }
         reserveWrite?.cancel()
-        reserveWrite = Task { try? await Task.sleep(for: .milliseconds(400)); if !Task.isCancelled { await writeReserve() } }
+        reserveWrite = Task { [generation, reserveDelay] in
+            try? await Task.sleep(for: reserveDelay)
+            if !Task.isCancelled, generation == self.generation { await writeReserve() }
+        }
     }
 
-    /// Writes until the latest value was sent; a refusal gives the knob back to the reading.
+    /// Writes the value asked. A refusal gives the knob back to the reading and says why; a newer
+    /// value is asked again. What ends after a new choice in Settings changes nothing.
     private func writeReserve() async {
+        guard let want = reserveAsked else { return }
+        let generation = generation
         reserveWriting = true
-        defer { reserveWriting = false }
-        while let want = reserveAsked, want != reserveSent {
-            reserveSent = want
-            guard await setReservePercent(want) else { return (reserveAsked, reserveSent) = (nil, nil) }
-        }
+        let done = await setReservePercent(want)
+        guard generation == self.generation else { return }
+        reserveWriting = false
+        if let newer = reserveAsked, newer != want { return askReserve(newer) }
+        if done { reserveTaken = true } else { (reserveAsked, reserveFailure) = (nil, failure?.text) }
     }
 }
 
@@ -74,6 +81,8 @@ struct ReserveSection: View {
                 LabeledContent("Keep free for you") { Text(CustomReserve.value(pct, machineMiB: mem?.machineMiB)).monospacedDigit() }
                 Slider(value: Binding(get: { Double(pct) }, set: { store.askReserve(Int($0.rounded())) }), in: 0...100) { Text("Keep free for you") }
                     .labelsHidden()
+                    .accessibilityValue(CustomReserve.value(pct, machineMiB: mem?.machineMiB))
+                if let why = store.reserveFailure { Label(why, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 VStack(alignment: .leading, spacing: 8) {
                     Text("robosled leaves this share of the Mac's memory to you and starts its commands only in the rest.")
                     if let hint = CustomReserve.hint(mem, pct: pct) {

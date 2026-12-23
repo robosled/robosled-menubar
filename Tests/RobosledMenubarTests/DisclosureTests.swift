@@ -156,6 +156,8 @@ import Testing
         let closed = MemoryModel.collapsed(bar, outside: false, docker: false)
         #expect(closed.map(\.kind) == [.outside, .docker, .used])
         #expect(closed.map(\.hover) == ["outside 19.2 GiB", "Docker 4.8 GiB", "robosled"] && abs(closed[0].fraction - 0.4) < 1e-9)
+        // What VoiceOver reads of the bar. Mutation: read the parts of size 0 too; red.
+        #expect(MemoryModel.spoken(closed + [.init(kind: .room, fraction: 0, hover: "free")]) == "outside 19.2 GiB, Docker 4.8 GiB, robosled")
         #expect(MemoryModel.collapsed(bar, outside: true, docker: false).map(\.kind) == [.zone(docker: false, index: 0), .compressed, .zone(docker: false, index: Palette.otherIndex), .docker, .used])
         #expect(MemoryModel.collapsed(bar, outside: false, docker: true).map(\.kind) == [.outside, .zone(docker: true, index: 0), .zone(docker: true, index: Palette.otherIndex), .used])
     }

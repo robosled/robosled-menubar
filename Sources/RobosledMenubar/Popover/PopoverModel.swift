@@ -136,6 +136,9 @@ struct MemoryModel {
         }
     }
 
+    /// The bar in words, for VoiceOver: the text of each part drawn, left to right.
+    static func spoken(_ segments: [Segment]) -> String { segments.filter { $0.fraction > 0 }.compactMap(\.hover).joined(separator: ", ") }
+
     /// The bar with each closed block one part in its own kind, named as its plain rest is; open, its
     /// zones, its rest in Other's grey, as Docker's own bar draws the VM.
     static func collapsed(_ segments: [Segment], outside: Bool, docker: Bool) -> [Segment] {
