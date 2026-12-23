@@ -6,6 +6,11 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+### Removed
+
+- The app no longer recommends Docker VMM, as files that containers append to in shared folders can be
+  damaged on it ([docker/desktop-feedback#839](https://github.com/docker/desktop-feedback/issues/839)).
+
 ### Fixed
 
 - An app of the outside list that does not take the request to quit, or to force quit, now says "did

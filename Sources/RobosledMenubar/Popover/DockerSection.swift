@@ -20,8 +20,8 @@ struct DockerSection: View {
                         .foregroundStyle(model.onMac == nil ? Color.secondary : Color.primary)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
-                // A configuration mistake, or a backend to switch from, is shown nowhere else: marked on the closed line.
-                if !disclosures.docker.isOpen && (!model.warnings.isEmpty || model.recommendation != nil) {
+                // A configuration mistake is shown nowhere else: marked on the closed line.
+                if !disclosures.docker.isOpen && !model.warnings.isEmpty {
                     Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).accessibilityLabel("with warnings")
                 }
             }
@@ -35,9 +35,6 @@ struct DockerSection: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let r = model.recommendation {
-            Label(r, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-        }
         if !model.bar.isEmpty {
             let total = Double(max(1, model.bar.reduce(0) { $0 + $1.mib }))
             Sketch { context, size in

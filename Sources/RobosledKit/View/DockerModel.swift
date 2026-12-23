@@ -34,8 +34,6 @@ package struct DockerModel: Equatable, Sendable {
     package var rows: [Row] = []
     package var note: String?
     package var warnings: [String] = []
-    /// Docker Desktop runs on another backend than Docker VMM: switch, and how.
-    package var recommendation: String?
     /// Each container's usage, and theirs together, for the bar's zones.
     private var sizes: [Zone] = [], sizesMiB: Int64 = 0
 
@@ -48,25 +46,23 @@ package struct DockerModel: Equatable, Sendable {
 
     /// Nothing was asked for, the robosled does not know `--docker`, or Docker reading is `off`
     /// (turned off, or not for this machine): the block is not drawn.
-    package var isEmpty: Bool { onMac == nil && bar.isEmpty && rows.isEmpty && note == nil && warnings.isEmpty && recommendation == nil }
+    package var isEmpty: Bool { onMac == nil && bar.isEmpty && rows.isEmpty && note == nil && warnings.isEmpty }
 
     /// The block's one line, shown closed too: the figure, or the state's words when there is none.
     package var headline: String? { onMac ?? note }
 
-    /// `backend`: what the process table says Docker's VM runs on, recommended against only beside
-    /// a block drawn anyway. `vm`: the VM as that table has it, the line's figures where
+    /// `backend`: what the process table says Docker's VM runs on, said only in a block drawn
+    /// anyway. `vm`: the VM as that table has it, the line's figures where
     /// robosled gives none.
     package init(_ reading: DockerReading?, backend: DockerBackend? = nil, vm: OutsideList.Named? = nil) {
         defer { if onMac == nil, reading?.isOff != true, let vm { found(vm, on: backend) } }
         switch reading {
         case nil, .unsupported?: return
         case .problem(let p)?:
-            (note, recommendation) = (Words.problem(p, command: "status --docker").state, Words.dockerVMM(backend, figures: false))
+            note = Words.problem(p, command: "status --docker").state
         case .section(let s)?:
             warnings = s.warnings.map(SafeText.display)
             guard s.state != "off" else { return }
-            // An older robosled read Apple Virtualization's VM: beside its figures, no word that robosled cannot.
-            recommendation = Words.dockerVMM(backend, figures: s.state == "ok")
             guard s.state == "ok" else {
                 // robosled finds no VM on Docker VMM, and the table finds Docker's on another backend.
                 note = (s.state == "not_running" ? Words.dockerOn(backend) : nil) ?? Words.docker(state: s.state, reason: s.reason)
@@ -107,7 +103,7 @@ extension DockerModel {
     private mutating func found(_ vm: OutsideList.Named, on backend: DockerBackend?) {
         let compressed = Formatting.gib(vm.compressedMiB)
         onMac = "\(Formatting.gib(vm.ramMiB)) in RAM" + (vm.compressedMiB > 0 && compressed != "0.0 GiB" ? ", \(compressed) compressed or in swap" : "")
-        if note == nil || note == Words.dockerOn(backend) { note = "robosled cannot read the containers on this engine" }
+        note = note ?? Words.dockerOn(backend)
     }
 }
 
@@ -126,18 +122,6 @@ extension Words {
 
     /// The line while Docker Desktop's VM runs on another backend than Docker VMM.
     package static func dockerOn(_ backend: DockerBackend?) -> String? {
-        backend.flatMap { $0 == .vmm ? nil : "Docker's VM runs on \($0.name), not Docker VMM" }
-    }
-
-    /// Why and how to switch to Docker VMM, as Docker's documentation words the setting; nil on Docker VMM or unknown.
-    /// `figures`: robosled read Docker's VM, so the recommendation does not say it reads it on Docker VMM only.
-    package static func dockerVMM(_ backend: DockerBackend?, figures: Bool) -> String? {
-        let why = switch backend {
-        case .appleVirtualization?: "Apple Virtualization keeps Docker's VM at its peak memory after containers end; Docker VMM gives it back within seconds"
-        case .qemu?: "Docker VMM gives Docker's memory back within seconds after containers end"
-        case .vmm?, nil: nil as String?
-        }
-        return why.map { "Switch to Docker VMM: \($0)" + (figures ? ". " : ", and robosled reads Docker's VM only there. ")
-            + "In Docker Desktop: Settings → General → Virtual Machine Manager → Docker VMM, then Apply & restart." }
+        backend.flatMap { $0 == .vmm ? nil : "Docker's VM runs on \($0.name); robosled reads containers only on Docker VMM" }
     }
 }

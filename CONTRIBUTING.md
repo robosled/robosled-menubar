@@ -123,7 +123,7 @@ The variants:
   `docker-open`, the bar's Docker part in its containers' zones, muted, then sharp; open, with twelve
   containers, `docker-many`, with another engine, `docker-other-engine`, with no Docker Desktop
   VM on the Apple hypervisor, `docker-not-running`, and with Docker Desktop's VM on Apple
-  Virtualization, its figure from the process table and the switch to Docker VMM recommended,
+  Virtualization, its figure from the process table,
   `docker-apple-vm`; closed, with Docker not
   answering in time, `docker-no-answer`. The others answer `--docker` as a robosled that does not know it.
 - **Outside robosled**, over a made-up process table, against the next job's shortfall, one app
