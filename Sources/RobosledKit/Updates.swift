@@ -132,11 +132,12 @@ package enum Brew {
     /// The prefix a `brew` at `<prefix>/bin/brew` installs under.
     package static func prefix(_ brew: URL) -> String { brew.deletingLastPathComponent().deletingLastPathComponent().path }
 
-    /// What `brew list --versions --formula|--cask NAME` says that brew has installed, as
-    /// "1.0.0"; nil when it has none.
+    /// What `brew list --versions --formula|--cask NAME` says that brew has installed, as "1.0.0";
+    /// empty when it has none, which it says by exit 1 and not a word; nil when it did not answer.
     package static func installed(_ c: Component, brew: URL, runner: Runner) async -> String? {
         let r = await runner.run(brew, ["list", "--versions", c.brewKind, c.brewName], environment: nil, timeout: .seconds(60))
         let words = String(decoding: r.stdout, as: UTF8.self).split(whereSeparator: \.isWhitespace).map(String.init)
+        if r.exitCode == 1, !r.timedOut, r.stdout.isBlank, r.stderr.isBlank { return "" }
         guard r.exitCode == 0, !r.timedOut, words.first == c.brewName, words.count > 1 else { return nil }
         return words.dropFirst().joined(separator: " ")
     }

@@ -45,6 +45,17 @@ private func check(_ change: [String: Any] = [:]) throws -> StatusDocument.Hold 
         #expect(Badges(try check(["stops": 3]), watch: w).all[1].text == "stopped 3 times")
     }
 
+    // Two marks leave the command's name no room on its line, so they go below it; one stays.
+    // Mutation: keep them on the name's line; red. Mutation: do not count "container"; red.
+    @Test func twoMarksGoBelowTheName() throws {
+        let w = try busy().watch
+        let below = { (change: [String: Any]) in Badges(try check(change), watch: w).below }
+        // `check` is the next to stop: one mark already.
+        #expect(try !below(["stops": 0]))
+        #expect(try below(["stops": 1]))
+        #expect(try below(["stops": 0, "container": true]))
+    }
+
     // Mutation: show "(set X)" whenever `target_mib` is present; the target equal to the need asked
     // shows it, red. Mutation: flag `used` at `footprint >= need`; the equal case is tinted, red.
     @Test func theFiguresLine() throws {

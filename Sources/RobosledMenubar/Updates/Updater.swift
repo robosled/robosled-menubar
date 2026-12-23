@@ -155,6 +155,10 @@ final class Updater {
                 said.append(Said(component: c, text: "Homebrew did not say which \(c.title) it has installed. To update it, run in Terminal:", command: "brew upgrade \(c.brewKind) \(c.tapName)"))
                 continue
             }
+            guard !before.isEmpty else {
+                said.append(byHand(c, robosledAt: robosledAt))
+                continue
+            }
             progress = "Updating \(c.title) with Homebrew…"
             Log.actions.say("brew upgrade \(c.tapName)")
             try? FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -163,9 +167,7 @@ final class Updater {
             let (sh, args) = Brew.logged(brew, Brew.upgrade(c), log: log)
             let r = await runner.run(sh, args, environment: nil, timeout: .seconds(7 * 24 * 60 * 60))
             let after = await Brew.installed(c, brew: brew, runner: runner)
-            // An app older than the one brew already had only waits to be reopened.
-            let waits = c == .menubar && after.flatMap { Version(tag: $0) }.map { v in installed().app.map { v > $0 } == true } == true
-            if r.exitCode == 0, !r.timedOut, let after, after != before || waits {
+            if r.exitCode == 0, !r.timedOut, let after, !after.isEmpty, after != before || c == .menubar && waitsToReopen {
                 Log.actions.say("brew upgrade \(c.tapName): \(before) to \(after)")
                 let reopened = c == .menubar ? await relaunch() : true
                 said.append(Said(component: c, text: "Updated \(c.title) to \(after)." + (reopened ? "" : " It did not reopen by itself: quit Robosled and open it again to use it.")))
@@ -196,6 +198,14 @@ final class Updater {
         case .robosled: robosledAt.map { $0.resolvingSymlinksInPath().path.hasPrefix(Brew.prefix(brew) + "/") || $0.path.hasPrefix(Brew.prefix(brew) + "/") } ?? false
         case .menubar: Brew.app(brew) == URL(filePath: appPath).resolvingSymlinksInPath().path
         }
+    }
+
+    /// The app on disk is newer than this one, which only waits to be reopened. By the app on disk,
+    /// not brew's record: an older one put over it by hand would only come back.
+    private var waitsToReopen: Bool {
+        let info = NSDictionary(contentsOf: URL(filePath: appPath).appending(path: "Contents/Info.plist"))
+        guard let disk = (info?["CFBundleShortVersionString"] as? String).flatMap({ Version(tag: $0) }), let app = installed().app else { return false }
+        return disk > app
     }
 
     /// What to do by hand for a copy Homebrew did not install.

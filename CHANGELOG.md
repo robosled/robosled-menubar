@@ -22,6 +22,11 @@ All notable changes to this project are recorded here. The format follows
 - The reserve slider in Settings says why a change was refused, writes a move made during another
   write also when that one is refused, and follows a reserve set in Terminal.
 - VoiceOver reads the reserve slider's percent and size.
+- A running job with two marks, such as "next to stop" and "stopped once", keeps its name and its
+  whole Stop button: the marks go on a line below the name.
+- A job's row no longer grows when the pointer shows its Stop or Cancel, which moved the rows below.
+- Update no longer reopens the app when the one on disk is not newer, and links to the release page
+  for a robosled put under Homebrew's folder by hand.
 
 ## v0.4.2 (2026-12-16)
 

@@ -15,13 +15,7 @@ struct RunningRowView: View {
             HStack(spacing: 6) {
                 Circle().fill(Palette.label(row.color)).frame(width: 7, height: 7)
                 LabelText(command: row.command, repo: row.repo, label: row.label)
-                if row.hold.container == true {
-                    Text("container").font(.caption2).foregroundStyle(.secondary)
-                        .padding(.horizontal, 4)
-                        .overlay(Capsule().strokeBorder(.secondary.opacity(0.6), lineWidth: 0.5))
-                }
-                ForEach(row.badges.shown, id: \.text) { ChipView(text: $0.text, tone: $0.tone, hover: $0.hover).fixedSize() }
-                if let more = row.badges.more { ChipView(text: more.text, tone: nil, hover: more.hover).fixedSize() }
+                if !row.badges.below { chips }
                 Spacer(minLength: 6)
                 if hovering || reveal {
                     if row.stoppable {
@@ -32,6 +26,8 @@ struct RunningRowView: View {
                 }
                 Text(Formatting.timeLeft(row.hold.leftS)).font(.callout).monospacedDigit().lineLimit(1).layoutPriority(1)
             }
+            .roomForAction(row.stoppable)
+            if row.badges.below { HStack(spacing: 6) { chips }.padding(.leading, 13) }
             if let progress = row.progress {
                 ProgressBar(fraction: progress, color: Palette.label(row.color)).frame(height: 3)
             }
@@ -47,6 +43,7 @@ struct RunningRowView: View {
             }
         }
         .padding(.horizontal, 14)
+        .padding(.vertical, row.badges.below ? 6 : 0) // past the list's least height, which holds the other rows
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .help(row.queued)
@@ -61,6 +58,16 @@ struct RunningRowView: View {
             default: break // a waiting row's
             }
         }
+    }
+
+    @ViewBuilder private var chips: some View {
+        if row.hold.container == true {
+            Text("container").font(.caption2).foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+                .overlay(Capsule().strokeBorder(.secondary.opacity(0.6), lineWidth: 0.5))
+        }
+        ForEach(row.badges.shown, id: \.text) { ChipView(text: $0.text, tone: $0.tone, hover: $0.hover).fixedSize() }
+        if let more = row.badges.more { ChipView(text: more.text, tone: nil, hover: more.hover).fixedSize() }
     }
 }
 

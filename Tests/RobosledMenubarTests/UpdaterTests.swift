@@ -38,7 +38,8 @@ private final class UpdateRig: Sendable {
         name="${last##*/}"
         case "$1" in
             list)
-                [ -f "$d/has-$name" ] || { echo "Error: No such keg" >&2; exit 1; }
+                [ -f "$d/list-fails" ] && { echo "Error: brew is broken" >&2; exit 1; }
+                [ -f "$d/has-$name" ] || exit 1 # as brew does, without a word
                 echo "$name $(cat "$d/has-$name")"; exit 0 ;;
             upgrade)
                 echo "==> Upgrading $name"
@@ -51,6 +52,14 @@ private final class UpdateRig: Sendable {
         """.write(to: brew, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: brew.path)
         try installCask(at: appPath)
+        try putApp("0.4.0")
+    }
+
+    /// The app of this version at its place on disk.
+    func putApp(_ version: String) throws {
+        let contents = URL(filePath: appPath).appending(path: "Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleShortVersionString": version], format: .xml, options: 0).write(to: contents.appending(path: "Info.plist"))
     }
 
     /// Homebrew leaves a link to the app it installed under its Caskroom.
@@ -270,6 +279,7 @@ private final class UpdateRig: Sendable {
         await updater.update()
         let words = ["Updated menu bar to 2.0.0. It did not reopen by itself: quit Robosled and open it again to use it."]
         #expect(updater.shown.map(\.text) == words)
+        try rig.putApp("2.0.0")
         // Update again: brew has nothing newer, and reopening is still what is left.
         // Mutation: take only a changed version as updated; it says brew has nothing newer, red.
         await updater.update()
@@ -358,6 +368,7 @@ private final class UpdateRig: Sendable {
     // Mutation: say what is said of a copy from elsewhere; red.
     @Test func aBrewThatDoesNotAnswerIsNotTakenForAnotherInstall() async throws {
         let rig = try UpdateRig()
+        try Data().write(to: rig.dir.appending(path: "bin/list-fails"))
         let updater = await rig.updater()
         await updater.check()
         await updater.update()
@@ -366,6 +377,27 @@ private final class UpdateRig: Sendable {
             Updater.Said(component: .robosled, text: "Homebrew did not say which robosled it has installed. To update it, run in Terminal:", command: "brew upgrade --formula robosled/tap/robosled"),
             Updater.Said(component: .menubar, text: "Homebrew did not say which menu bar it has installed. To update it, run in Terminal:", command: "brew upgrade --cask robosled/tap/robosled-menubar"),
         ])
+    }
+
+    // A robosled put by hand under brew's prefix: brew answers that it has none, and `brew upgrade`
+    // would refuse. Mutation: take that for no answer; it offers the upgrade, red.
+    @Test func aRobosledPutUnderBrewsPrefixByHandGetsItsReleasePage() async throws {
+        let rig = try UpdateRig(menubar: "v0.4.0")
+        let updater = await rig.updater()
+        await updater.check()
+        await updater.update()
+        #expect(rig.calls == ["list --versions --formula robosled"])
+        #expect(updater.said.map(\.link) == [Component.robosled.releasePage] && updater.said.first?.command == nil)
+    }
+
+    // An older app put over Homebrew's by hand: brew's record is newer, the app on disk is not, so
+    // it is not reopened. Mutation: compare brew's record with the running app; it relaunches, red.
+    @Test func anOlderAppOnDiskIsNotReopened() async throws {
+        let rig = try UpdateRig(robosled: "v1.0.0", brewHas: ["robosled-menubar": "0.5.0"], upgradeTo: nil)
+        let updater = await rig.updater()
+        await updater.check()
+        await updater.update()
+        #expect(rig.relaunched.withLock { $0 } == 0 && updater.said.first?.text.hasPrefix("Updated") == false)
     }
 
     // Once the person has done what Update said, by hand, the line goes with the offer: with no

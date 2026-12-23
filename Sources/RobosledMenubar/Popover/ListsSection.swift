@@ -105,6 +105,17 @@ struct RowAction: View {
     }
 }
 
+extension View {
+    /// The line of a row with an action: at least as tall as it, so the row does not grow when the
+    /// pointer shows it.
+    func roomForAction(_ has: Bool) -> some View {
+        ZStack(alignment: .leading) {
+            if has { RowAction(title: "", symbol: "stop.circle") {}.frame(width: 0).hidden() }
+            self
+        }
+    }
+}
+
 /// The footprint over the hold's recent past, with its peak marked.
 struct Sparkline: View {
     let values: [Double]
