@@ -12,22 +12,18 @@ import Testing
         #expect(!d[block].isOpen && d[block].state == "collapsed" && d[block].chevronDegrees == 0)
     }
 
-    // Mutation: the bar's click only opens (`if !isOpen { toggle }`); the second does not close, red.
-    // Mutation: the line's click does nothing; red. Mutation: one block's click toggles the other; red.
+    // Mutation: a click only opens (`if !isOpen { toggle }`); the second does not close, red.
+    // Mutation: a click does nothing; red. Mutation: one block's click toggles the other; red.
     // Mutation: read out "collapsed" whatever the state; red.
     @Test(arguments: [Disclosures.Block.outside, .docker])
     func theBarTheLegendAndTheLineDriveOneState(_ block: Disclosures.Block) {
         var d = Disclosures()
-        let opened = d.barClicked(block)
+        let opened = d.toggle(block)
         #expect(opened && d[block].isOpen && d[block].state == "expanded" && d[block].chevronDegrees == 90)
         #expect(!d[block == .outside ? .docker : .outside].isOpen)
-        let reopened = d.barClicked(block)
+        let reopened = d.toggle(block)
         #expect(!reopened && !d[block].isOpen)
-        d.barClicked(block)
-        d.lineClicked(block)
         #expect(d == Disclosures())
-        d.lineClicked(block)
-        #expect(d[block].isOpen)
     }
 
     // Mutation: animate under Reduce Motion; red. Mutation: never animate; red.
@@ -38,8 +34,8 @@ import Testing
     // Mutation: drop the reset; red.
     @Test func closingThePopoverClosesBoth() {
         var d = Disclosures()
-        d.barClicked(.outside)
-        d.lineClicked(.docker)
+        d.toggle(.outside)
+        d.toggle(.docker)
         d.popoverClosed()
         #expect(d == Disclosures())
     }

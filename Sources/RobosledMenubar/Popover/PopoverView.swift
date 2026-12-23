@@ -58,8 +58,8 @@ struct PopoverView: View {
         .frame(width: 400)
         .background(ScreenProbe { windowScreen = $0 })
         .onAppear {
-            if opensOutside { disclosures.lineClicked(.outside) }
-            if opensDocker { disclosures.lineClicked(.docker) }
+            if opensOutside { disclosures.toggle(.outside) }
+            if opensDocker { disclosures.toggle(.docker) }
         }
         .onDisappear { disclosures.popoverClosed() }
     }
@@ -78,7 +78,7 @@ struct PopoverView: View {
             Divider()
             MemorySection(model: live.memory, disclosures: disclosures) { block in
                 let animation = Disclosures.animation(reduceMotion: reduceMotion)
-                guard withAnimation(animation, { disclosures.barClicked(block) }) else { return }
+                guard withAnimation(animation, { disclosures.toggle(block) }) else { return }
                 // Below the fold on a short screen: the block's line is brought to the top.
                 withAnimation(animation) { proxy.scrollTo(block, anchor: .top) }
                 withAnimation { lit = block }

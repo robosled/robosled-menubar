@@ -3,7 +3,7 @@ import Foundation
 /// The `docker` object of `robosled status --json --docker`, as
 /// https://github.com/robosled/robosled/blob/v1.0.0/docs/status-json.md lists it, with the
 /// document's `config_warnings`. Every key of the object is always present; the sizes are clamped.
-package struct DockerStatus: Sendable, Equatable {
+package struct DockerStatus: Decodable, Sendable, Equatable {
     package struct VM: Decodable, Sendable, Equatable {
         package let memMiB: Int64?
         package let identified: Bool
@@ -48,7 +48,17 @@ package struct DockerStatus: Sendable, Equatable {
     package let vm: VM
     package let freeEstMiB: Int64?
     package let containers: [Container]
-    package let warnings: [String]
+    /// The document's, not the object's.
+    package fileprivate(set) var warnings: [String] = []
+
+    enum CodingKeys: String, CodingKey { case state, reason, vm, freeEstMiB = "free_est_mib", containers }
+
+    package init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        (state, reason) = (try c.decode(String.self, forKey: .state), try c.decode(String.self, forKey: .reason))
+        (vm, containers) = (try c.decode(VM.self, forKey: .vm), try c.decode([Container].self, forKey: .containers))
+        freeEstMiB = try c.decodeIfPresent(.freeEstMiB, in: Clamp.amount)
+    }
 }
 
 /// What one run of `robosled status --json --docker` says.
@@ -65,33 +75,16 @@ package enum DockerReading: Sendable, Equatable {
 }
 
 private struct DockerDocument: Decodable {
-    let docker: Wrapped?
-    let warnings: [String]
-
-    struct Wrapped: Decodable {
-        let state: String
-        let reason: String
-        let vm: DockerStatus.VM
-        let freeEstMiB: Int64?
-        let containers: [DockerStatus.Container]
-
-        enum CodingKeys: String, CodingKey { case state, reason, vm, freeEstMiB = "free_est_mib", containers }
-
-        init(from decoder: any Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            (state, reason) = (try c.decode(String.self, forKey: .state), try c.decode(String.self, forKey: .reason))
-            (vm, containers) = (try c.decode(DockerStatus.VM.self, forKey: .vm), try c.decode([DockerStatus.Container].self, forKey: .containers))
-            freeEstMiB = try c.decodeIfPresent(.freeEstMiB, in: Clamp.amount)
-        }
-    }
+    var docker: DockerStatus?
 
     enum CodingKeys: String, CodingKey { case schema, docker, warnings = "config_warnings" }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         try c.checkSchema(.schema)
-        docker = try c.decodeIfPresent(Wrapped.self, forKey: .docker)
-        warnings = try c.decodeIfPresent([String].self, forKey: .warnings) ?? []
+        docker = try c.decodeIfPresent(DockerStatus.self, forKey: .docker)
+        let warnings = try c.decodeIfPresent([String].self, forKey: .warnings) ?? []
+        docker?.warnings = warnings
     }
 }
 
@@ -100,9 +93,7 @@ package func interpretDocker(_ r: RunResult) -> DockerReading {
     if !r.timedOut, r.exitCode == 64, r.stdout.isBlank { return .unsupported }
     if let p = unprinted(r) { return .problem(p) }
     do {
-        let doc = try JSONDecoder().decode(DockerDocument.self, from: r.stdout)
-        guard let d = doc.docker else { return .unsupported }
-        return .section(DockerStatus(state: d.state, reason: d.reason, vm: d.vm, freeEstMiB: d.freeEstMiB, containers: d.containers, warnings: doc.warnings))
+        return try JSONDecoder().decode(DockerDocument.self, from: r.stdout).docker.map { .section($0) } ?? .unsupported
     } catch {
         return .problem(.malformed)
     }

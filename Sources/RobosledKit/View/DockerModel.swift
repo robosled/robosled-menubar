@@ -6,8 +6,7 @@ import Foundation
 /// estimates is free inside it.
 package struct DockerModel: Equatable, Sendable {
     package struct Row: Equatable, Sendable, Identifiable {
-        package var id: String { fullID }
-        let fullID: String
+        package let id: String
         package let name: String
         /// The image, and the Compose project when it has one.
         package let detail: String
@@ -89,7 +88,7 @@ package struct DockerModel: Equatable, Sendable {
             freeInVM = s.freeEstMiB.map { "\(g($0)) free in the VM" }
             let biggest = s.containers.sorted { ($0.usageMiB, $1.name) > ($1.usageMiB, $0.name) }
             rows = biggest.map {
-                Row(fullID: $0.id, name: SafeText.display($0.name),
+                Row(id: $0.id, name: SafeText.display($0.name),
                     detail: ([$0.image] + ($0.project.isEmpty ? [] : [$0.project])).map(SafeText.display).joined(separator: " · "),
                     usage: "\(Formatting.size($0.usageMiB)) of \(Formatting.size($0.limitMiB))")
             }

@@ -95,10 +95,11 @@ private func check(_ change: [String: Any] = [:]) throws -> StatusDocument.Hold 
         #expect(QuietLine.text(Array(two.holds.prefix(2))) == "While check and test run, no new job starts")
     }
 
-    // Mutation: count every ticket (`tickets.count`); the dead one counts, red.
+    // A machine's line. Mutation: count every ticket (`tickets.count`); the dead one counts, red.
     @Test func theWaitingCount() throws {
-        #expect(WaitingCount.of(try busy().tickets) == 3)
-        #expect(WaitingCount.of(try busy(tickets: [0: ["state": "dead", "position": 0], 1: ["state": "stalled"]]).tickets) == 2)
+        let line = { Miniature(name: "", document: $0, failure: nil, readAt: nil, triedAt: nil, now: Date()).line }
+        #expect(line(try busy()).hasPrefix("3 running · 3 waiting · "))
+        #expect(line(try busy(tickets: [0: ["state": "dead", "position": 0], 1: ["state": "stalled"]])).hasPrefix("3 running · 2 waiting · "))
     }
 }
 
