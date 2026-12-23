@@ -62,13 +62,7 @@ extension Store {
         var q = quitting
         let called = q.quit(row.app, alert: alert, now: now) { ask($0) && runsNoJob(row) }
         quitting = q
-        Log.actions.say("quit: \(called ? "terminate() called" : "nothing called") for \(row.name), pid \(row.app.processIdentifier)")
-        guard called else { return }
-        // Force Quit is offered 10 s on, if the popover is open then.
-        Task {
-            try? await Task.sleep(for: .seconds(Quitting.forceAfter))
-            if outsideLoop != nil { await scanOutside() }
-        }
+        Log.actions.say("quit: \(called ? "terminate() \(q.refused(row.app) ? "refused" : "called")" : "nothing called") for \(row.name), pid \(row.app.processIdentifier)")
     }
 
     /// The second confirmation, then a force quit, while the app has not quit 10 s after Quit.
@@ -76,7 +70,7 @@ extension Store {
         var q = quitting
         let called = q.forceQuit(row.app, alert: OutsideList.forceQuitAlert(row), now: now) { ask($0) }
         quitting = q
-        Log.actions.say("force quit: \(called ? "forceTerminate() called" : "nothing called") for \(row.name), pid \(row.app.processIdentifier)")
+        Log.actions.say("force quit: \(called ? "forceTerminate() \(q.refused(row.app) ? "refused" : "called")" : "nothing called") for \(row.name), pid \(row.app.processIdentifier)")
     }
 }
 
@@ -137,7 +131,7 @@ struct OutsideListView: View {
                 let tone = { (ram: Int64, compressed: Int64) in list.twoTone(ramMiB: ram, compressedMiB: compressed, outsideMiB: outsideMiB) }
                 let row = { (row: OutsideList.Row, zone: Int?) in
                     OutsideRowView(row: row, zone: zone, bar: next.map { list.bar(row, shortMiB: $0.shortMiB) }, quitsHere: host == nil,
-                                   tone: tone(row.ramMiB, row.compressedMiB), offer: store.quitting.offer(row.app, now: store.now),
+                                   tone: tone(row.ramMiB, row.compressedMiB), offer: store.quitting.offer(row.app, now: store.now), refused: store.quitting.refused(row.app),
                                    quit: { dismiss(); store.askToQuit(row) }, forceQuit: { dismiss(); store.askToForceQuit(row) })
                 }
                 ForEach(list.rows.filter { list.inTop($0.app.processIdentifier) }, id: \.app.processIdentifier) { row($0, zone($0.app.processIdentifier)) }
@@ -240,6 +234,8 @@ private struct OutsideRowView: View {
     let quitsHere: Bool
     let tone: OutsideList.TwoTone
     let offer: Quitting.Offer
+    /// It did not take the last request: the line under its name says so.
+    let refused: Bool
     let quit: () -> Void
     let forceQuit: () -> Void
     @State private var hovered = false
@@ -251,8 +247,9 @@ private struct OutsideRowView: View {
         let action = row.action(offer, here: quitsHere)
         VStack(alignment: .leading, spacing: 0) {
             line
-            if !row.also.isEmpty {
-                Text("also " + row.also.joined(separator: ", ")).font(.caption2).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 14)
+            let notes = (refused ? ["did not quit"] : []) + (row.also.isEmpty ? [] : ["also " + row.also.joined(separator: ", ")])
+            if !notes.isEmpty {
+                Text(notes.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 14)
             }
             TwoToneBar(tone: tone, zone: zone).padding(.vertical, 2)
             DetailLine(text: row.detail)

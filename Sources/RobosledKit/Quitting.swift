@@ -12,28 +12,38 @@ import Foundation
 /// of a live hold or ticket) are conveniences; the job check is read again when the person
 /// answers. Against quitting the wrong process, the anchor is the running-application instance
 /// and its `isTerminated`, read before each call.
-package struct Quitting: Sendable {
+package struct Quitting {
     package enum Offer: Sendable, Equatable { case quit, quitting, forceQuit }
 
     package static let forceAfter: TimeInterval = 10
 
-    /// When each app was asked to quit, by pid.
-    private var asked: [pid_t: Date] = [:]
+    /// The app last asked at each pid, when, and whether it refused.
+    private var asked: [pid_t: (app: any RunningApp, at: Date, refused: Bool)] = [:]
 
     package init() {}
 
-    /// "Quit…"; "Quitting…" once asked; "Force Quit…" when it has not quit 10 s later.
-    package func offer(_ app: any RunningApp, now: Date) -> Offer {
-        guard let at = asked[app.processIdentifier] else { return .quit }
-        return !app.isTerminated && now.timeIntervalSince(at) >= Self.forceAfter ? .forceQuit : .quitting
+    /// What was asked of this app; nothing when the one asked has ended and its pid went to this one.
+    /// A scan may bring another instance of a running app, so the instance alone does not tell.
+    private func ask(of app: any RunningApp) -> (app: any RunningApp, at: Date, refused: Bool)? {
+        asked[app.processIdentifier].flatMap { $0.app === app || !$0.app.isTerminated ? $0 : nil }
     }
+
+    /// "Quit…", also once it refused; "Quitting…" once asked; "Force Quit…" when it has not quit 10 s later.
+    package func offer(_ app: any RunningApp, now: Date) -> Offer {
+        guard let a = ask(of: app) else { return .quit }
+        if !app.isTerminated && now.timeIntervalSince(a.at) >= Self.forceAfter { return .forceQuit }
+        return a.refused ? .quit : .quitting
+    }
+
+    /// It did not take the last request, a quit or a force quit.
+    package func refused(_ app: any RunningApp) -> Bool { ask(of: app)?.refused == true }
 
     /// Asks with `alert`, then calls `terminate()` unless the app has ended meanwhile. True when
     /// called; the 10 s count from the answer, `now` read again then.
     package mutating func quit(_ app: any RunningApp, alert: AlertText.Alert, now: @autoclosure () -> Date, ask: (AlertText.Alert) -> Bool) -> Bool {
         guard offer(app, now: now()) == .quit, ask(alert), !app.isTerminated else { return false }
-        asked[app.processIdentifier] = now()
-        app.terminate()
+        let at = now()
+        asked[app.processIdentifier] = (app, at, !app.terminate())
         return true
     }
 
@@ -41,7 +51,7 @@ package struct Quitting: Sendable {
     /// has ended meanwhile. True when called.
     package mutating func forceQuit(_ app: any RunningApp, alert: AlertText.Alert, now: Date, ask: (AlertText.Alert) -> Bool) -> Bool {
         guard offer(app, now: now) == .forceQuit, ask(alert), !app.isTerminated else { return false }
-        app.forceTerminate()
+        asked[app.processIdentifier]?.refused = !app.forceTerminate()
         return true
     }
 

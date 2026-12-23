@@ -63,6 +63,9 @@ struct MemorySection: View {
                         }
                     }
                     .overlay(alignment: .topLeading) { label(segments) }
+                    .accessibilityElement()
+                    .accessibilityLabel("Memory bar")
+                    .accessibilityValue(MemoryModel.spoken(segments))
                     // The custom reserve's part tells how to change it, as its legend item does.
                     .help(pointed.flatMap { $0 < segments.count && segments[$0].kind == .reserve ? model.legend.first { $0.kind == .reserve }?.help : nil } ?? "")
                     // Over the legend, which the label covers while the pointer is on the bar.

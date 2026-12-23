@@ -6,6 +6,13 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+### Fixed
+
+- An app of the outside list that does not take the request to quit, or to force quit, now says "did
+  not quit" under its name, and Quit is offered again at once. It read "Quitting…".
+- "Quitting…" and "Force Quit…" no longer pass to a new app that got the pid of one that quit.
+- VoiceOver reads the memory bar: each part's name and size, the open blocks' zones among them.
+
 ## v0.4.2 (2026-12-16)
 
 ### Fixed
