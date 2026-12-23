@@ -73,7 +73,7 @@ All notable changes to this project are recorded here. The format follows
 
 - The Docker block no longer reads "On the Mac 9.2 GiB of a 8.0 GiB VM": past the VM's size it says
   "On the Mac 9.2 GiB, more than its 8.0 GiB VM".
-- Update no longer stops `brew upgrade` after 15 minutes: it waits for brew however long it takes.
+- Update no longer stops `brew upgrade` after 15 minutes: it waits for brew for up to a week.
   brew writes to a file in the app's caches instead of to the app, so quitting the app while it runs
   no longer ends it partway.
 - For an app installed from the release's zip, Update links to the latest release instead of
