@@ -427,8 +427,9 @@ private let dockerProcesses = [
         #expect(!declined && app.forced == 0)
         let forced = q.forceQuit(app, alert: force, now: t0 + 10, ask: yes)
         #expect(forced && app.forced == 1 && titles == ["Quit Browser?", "Force quit Browser?"])
-        // Ended meanwhile: nothing is called, and Force Quit is no longer offered.
-        app.isTerminated = true
+        // Ended while the alert is up: nothing is called. Mutation: do not read isTerminated after it; red.
+        let ended = q.forceQuit(app, alert: force, now: t0 + 10) { _ in app.isTerminated = true; return true }
+        #expect(!ended && app.forced == 1)
         let late = q.forceQuit(app, alert: force, now: t0 + 20, ask: yes)
         #expect(!late && q.offer(app, now: t0 + 20) == .quitting && app.forced == 1)
     }

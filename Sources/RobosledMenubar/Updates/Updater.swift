@@ -147,10 +147,12 @@ final class Updater {
         let (robosledAt, brew) = (installed().robosled?.url, self.brew())
         for c in offers.map(\.component) {
             progress = "Looking for \(c.title) in Homebrew…"
-            guard let brew, inUse(c, brew: brew, robosledAt: robosledAt),
-                  let before = await Brew.installed(c, brew: brew, runner: runner)
-            else {
+            guard let brew, inUse(c, brew: brew, robosledAt: robosledAt) else {
                 said.append(byHand(c, robosledAt: robosledAt))
+                continue
+            }
+            guard let before = await Brew.installed(c, brew: brew, runner: runner) else {
+                said.append(Said(component: c, text: "Homebrew did not say which \(c.title) it has installed. To update it, run in Terminal:", command: "brew upgrade \(c.brewKind) \(c.tapName)"))
                 continue
             }
             progress = "Updating \(c.title) with Homebrew…"
@@ -161,7 +163,9 @@ final class Updater {
             let (sh, args) = Brew.logged(brew, Brew.upgrade(c), log: log)
             let r = await runner.run(sh, args, environment: nil, timeout: .seconds(7 * 24 * 60 * 60))
             let after = await Brew.installed(c, brew: brew, runner: runner)
-            if r.exitCode == 0, !r.timedOut, let after, after != before {
+            // An app older than the one brew already had only waits to be reopened.
+            let waits = c == .menubar && after.flatMap { Version(tag: $0) }.map { v in installed().app.map { v > $0 } == true } == true
+            if r.exitCode == 0, !r.timedOut, let after, after != before || waits {
                 Log.actions.say("brew upgrade \(c.tapName): \(before) to \(after)")
                 let reopened = c == .menubar ? await relaunch() : true
                 said.append(Said(component: c, text: "Updated \(c.title) to \(after)." + (reopened ? "" : " It did not reopen by itself: quit Robosled and open it again to use it.")))

@@ -12,6 +12,16 @@ All notable changes to this project are recorded here. The format follows
   not quit" under its name, and Quit is offered again at once. It read "Quitting…".
 - "Quitting…" and "Force Quit…" no longer pass to a new app that got the pid of one that quit.
 - VoiceOver reads the memory bar: each part's name and size, the open blocks' zones among them.
+- Update upgrades the app with Homebrew only when the running copy is the one Homebrew installed. It
+  took any app in a folder named Applications for that one.
+- When the updated app does not reopen by itself, the old one stays and says so. It quit all the same.
+- An update that fails says why also when brew could not start, and a brew left by an earlier app no
+  longer writes into the new one's log.
+- For a robosled that neither Homebrew nor `install.sh` put in place, Update names its path and links
+  to its release page. The `brew install` it showed would have left that robosled in use.
+- The reserve slider in Settings says why a change was refused, writes a move made during another
+  write also when that one is refused, and follows a reserve set in Terminal.
+- VoiceOver reads the reserve slider's percent and size.
 
 ## v0.4.2 (2026-12-16)
 

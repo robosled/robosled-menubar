@@ -268,7 +268,12 @@ private final class UpdateRig: Sendable {
         let updater = await rig.updater()
         await updater.check()
         await updater.update()
-        #expect(updater.shown.map(\.text) == ["Updated menu bar to 2.0.0. It did not reopen by itself: quit Robosled and open it again to use it."])
+        let words = ["Updated menu bar to 2.0.0. It did not reopen by itself: quit Robosled and open it again to use it."]
+        #expect(updater.shown.map(\.text) == words)
+        // Update again: brew has nothing newer, and reopening is still what is left.
+        // Mutation: take only a changed version as updated; it says brew has nothing newer, red.
+        await updater.update()
+        #expect(updater.shown.map(\.text) == words && rig.relaunched.withLock { $0 } == 2)
     }
 
     // The cask's app is in /Applications, the one running in another folder of that name: brew
@@ -330,14 +335,15 @@ private final class UpdateRig: Sendable {
 
     // Not installed with Homebrew: nothing is upgraded, and the command to run is shown; for the
     // app, installed from the zip, its release page, as `brew install --cask` refuses an app it
-    // did not install. Mutation: treat a failed brew list as installed; red.
+    // did not install.
     @Test func otherInstallsShowTheCommand() async throws {
         let rig = try UpdateRig()
+        try rig.installCask(at: "/Applications/Another.app")
         let home = FileManager.default.homeDirectoryForCurrentUser
         let updater = await rig.updater(robosledAt: home.appending(path: ".local/bin/robosled"))
         await updater.check()
         await updater.update()
-        #expect(rig.calls == ["list --versions --cask robosled-menubar"])
+        #expect(rig.calls.isEmpty)
         #expect(updater.said == [
             Updater.Said(component: .robosled, text: "To update robosled, run in Terminal:",
                          command: "curl -fsSL https://raw.githubusercontent.com/robosled/robosled/main/install.sh | sh"),
@@ -345,6 +351,21 @@ private final class UpdateRig: Sendable {
                          link: Component.menubar.releasePage),
         ])
         #expect(rig.relaunched.withLock { $0 } == 0)
+    }
+
+    // The copies in use are Homebrew's, but `brew list` fails: nothing is upgraded, and nothing is
+    // said of who installed them. Mutation: treat a failed brew list as installed; red.
+    // Mutation: say what is said of a copy from elsewhere; red.
+    @Test func aBrewThatDoesNotAnswerIsNotTakenForAnotherInstall() async throws {
+        let rig = try UpdateRig()
+        let updater = await rig.updater()
+        await updater.check()
+        await updater.update()
+        #expect(rig.calls == ["list --versions --formula robosled", "list --versions --cask robosled-menubar"])
+        #expect(updater.said == [
+            Updater.Said(component: .robosled, text: "Homebrew did not say which robosled it has installed. To update it, run in Terminal:", command: "brew upgrade --formula robosled/tap/robosled"),
+            Updater.Said(component: .menubar, text: "Homebrew did not say which menu bar it has installed. To update it, run in Terminal:", command: "brew upgrade --cask robosled/tap/robosled-menubar"),
+        ])
     }
 
     // Once the person has done what Update said, by hand, the line goes with the offer: with no

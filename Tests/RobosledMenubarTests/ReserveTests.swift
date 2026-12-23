@@ -176,6 +176,24 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         #expect(store.reserveAsked == nil && store.reservePct == 40)
     }
 
+    // † A reading that lands between a move and its write leaves the move, after an earlier write too.
+    // Mutation: let any reading clear the figure asked while no write runs; red. Mutation: keep
+    // `reserveTaken` at a move; the reading takes the move for the write before it, red.
+    @Test func aReadingBeforeTheWriteLeavesTheMove() async {
+        let fake = FakeRobosled()
+        fake.edit { $0["mem"] = mem(20) }
+        let store = fake.store()
+        store.reserveDelay = .zero
+        await store.readOnce()
+        store.askReserve(30)
+        await waitFor("the first write") { store.reserveTaken }
+        store.reserveDelay = .seconds(3600)
+        store.askReserve(40)
+        await store.readOnce()
+        #expect(store.reserveAsked == 40 && fake.calls.count == 1)
+        store.reserveWrite?.cancel()
+    }
+
     // Another robosled is chosen while a write runs: a move made then does not wait for that write.
     // Mutation: leave `reserveWriting` set in `restart()`; 40 is never written, red at the time limit.
     // Mutation: let the old write's end pass the generation check; it ends the new write's turn, red.
