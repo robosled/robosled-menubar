@@ -291,7 +291,7 @@ private struct OutsideRowView: View {
                 Text("Quitting…").foregroundStyle(.secondary)
             }
             if let bar {
-                if bar.enoughAlone { Text("enough alone").foregroundStyle(.orange) }
+                if bar.enoughAlone { Text("may be enough").foregroundStyle(.orange) }
                 ProgressBar(fraction: bar.fill, color: .orange).frame(width: 36, height: 4).accessibilityHidden(true)
             }
             Text(Formatting.gib(row.mib)).monospacedDigit().frame(width: 52, alignment: .trailing)

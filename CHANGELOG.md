@@ -11,6 +11,14 @@ All notable changes to this project are recorded here. The format follows
 - Stop, beside "Updating … with Homebrew…", interrupts a `brew upgrade` that hangs, once confirmed, and
   Update can be pressed again. Until now only quitting the app gave Update back.
 
+### Fixed
+
+- The question before Quit says that only the named app is asked to quit, when other apps run in its
+  group and are counted in its size.
+- The question before quitting Docker Desktop says that a robosled job may be using it also when no
+  running job is marked as container work.
+- "enough alone" in the outside list now reads "may be enough": an app's memory in RAM is an estimate.
+
 ## v0.4.2 (2026-12-23)
 
 ### Removed
