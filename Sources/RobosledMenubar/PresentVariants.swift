@@ -110,7 +110,7 @@ extension Present {
             d["vm"] = ["mem_mib": NSNull(), "identified": false, "footprint_mib": NSNull()]
         } }, dockerOpen: true),
         // Docker Desktop on Apple Virtualization, which robosled does not read: the switch to Docker VMM recommended.
-        .init(name: "docker-apple-vm", docker: { edit(&$0, "docker") { d in
+        .init(name: "docker-apple-vm", fixture: "v2-docker", docker: { edit(&$0, "docker") { d in
             d["state"] = "not_running"
             d["free_est_mib"] = NSNull()
             d["containers"] = [Any]()

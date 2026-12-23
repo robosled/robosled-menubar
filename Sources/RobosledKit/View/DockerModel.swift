@@ -54,8 +54,10 @@ package struct DockerModel: Equatable, Sendable {
     package var headline: String? { onMac ?? note }
 
     /// `backend`: what the process table says Docker's VM runs on, recommended against only beside
-    /// a block drawn anyway.
-    package init(_ reading: DockerReading?, backend: DockerBackend? = nil) {
+    /// a block drawn anyway. `vm`: the VM as that table has it, the line's figures where
+    /// robosled gives none.
+    package init(_ reading: DockerReading?, backend: DockerBackend? = nil, vm: OutsideList.Named? = nil) {
+        defer { if onMac == nil, reading?.isOff != true, let vm { found(vm, on: backend) } }
         switch reading {
         case nil, .unsupported?: return
         case .problem(let p)?:
@@ -85,7 +87,7 @@ package struct DockerModel: Equatable, Sendable {
                        Part(kind: .mayTake, mib: rest, text: "may still take \(g(rest))")]
                     .filter { $0.kind == .containers || $0.mib > 0 }
             case (let f?, nil): onMac = "On the Mac \(g(f))"
-            case (nil, let mem?): onMac = "A \(g(mem)) VM; its process on the Mac could not be told"
+            case (nil, let mem?): onMac = "A \(g(mem)) VM; its memory on the Mac is unknown"
             case (nil, nil): break
             }
             freeInVM = s.freeEstMiB.map { "\(g($0)) free in the VM" }
@@ -97,6 +99,15 @@ package struct DockerModel: Equatable, Sendable {
             }
             if rows.isEmpty { note = "No containers running" }
         }
+    }
+}
+
+extension DockerModel {
+    /// The table's VM on the line; under it, unless robosled failed at reading Docker, why nothing else is known.
+    private mutating func found(_ vm: OutsideList.Named, on backend: DockerBackend?) {
+        let compressed = Formatting.gib(vm.compressedMiB)
+        onMac = "\(Formatting.gib(vm.ramMiB)) in RAM" + (vm.compressedMiB > 0 && compressed != "0.0 GiB" ? ", \(compressed) compressed or in swap" : "")
+        if note == nil || note == Words.dockerOn(backend) { note = "robosled cannot read the containers on this engine" }
     }
 }
 

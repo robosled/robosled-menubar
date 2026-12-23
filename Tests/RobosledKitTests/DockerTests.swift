@@ -97,7 +97,7 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
             d["vm"] = ["mem_mib": 16009, "identified": false, "footprint_mib": 16494]
         }))
         // robosled finds none, or two it cannot tell apart. Mutation: say none was found; red.
-        #expect(m.onMac == "A 15.6 GiB VM; its process on the Mac could not be told")
+        #expect(m.onMac == "A 15.6 GiB VM; its memory on the Mac is unknown")
         // Mutation: the parts from the raw `footprint_mib`; red.
         #expect(m.bar.isEmpty)
     }
@@ -142,6 +142,27 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
         #expect(DockerModel(notRunning, backend: .qemu).recommendation?.hasPrefix("Switch to Docker VMM: Docker VMM gives") == true)
         #expect(DockerModel(notRunning, backend: .vmm).recommendation == nil)
         #expect(DockerModel(notRunning).note == "No Docker Desktop VM on the Apple hypervisor is running. OrbStack and Colima are not read")
+    }
+
+    // The VM the process table found, where robosled gives none: its figure on the line, no VM size
+    // and no containers, and why. A reading with a figure is robosled's, whatever the table found.
+    // Mutation: keep "not Docker VMM" for the line; red. Mutation: the table's figure first; red.
+    // Mutation: draw a block for `off`; red.
+    @Test func theTablesVMIsTheFigureWhereRobosledGivesNone() throws {
+        let none = try reading(docker { d in
+            d["state"] = "not_running"
+            d["vm"] = ["mem_mib": NSNull(), "identified": false, "footprint_mib": NSNull()]
+            d["free_est_mib"] = NSNull()
+            d["containers"] = [Any]()
+        })
+        let vm = { (ram: Int64, compressed: Int64) in OutsideList.Named(name: "Docker's VM", mib: 17602, ramMiB: ram, compressedMiB: compressed) }
+        let m = DockerModel(none, backend: .appleVirtualization, vm: vm(8827, 19456))
+        #expect(m.headline == "8.6 GiB in RAM, 19.0 GiB compressed or in swap" && m.note == "robosled cannot read the containers on this engine")
+        #expect(m.bar.isEmpty && m.rows.isEmpty && m.freeInVM == nil && m.recommendation != nil)
+        #expect(DockerModel(nil, backend: .qemu, vm: vm(1024, 0)).headline == "1.0 GiB in RAM")
+        #expect(DockerModel(.problem(.timedOut), backend: .qemu, vm: vm(1024, 0)).note == "robosled status --docker did not answer in time")
+        #expect(DockerModel(try reading(), backend: .appleVirtualization, vm: vm(1, 0)).onMac == "On the Mac 16.1 GiB, more than its 15.6 GiB VM")
+        #expect(DockerModel(try reading(docker { $0["state"] = "off" }), backend: .appleVirtualization, vm: vm(1024, 0)).isEmpty)
     }
 
     // robosled 0.15 and later read Docker's VM on Docker VMM only; an older one read Apple Virtualization's.

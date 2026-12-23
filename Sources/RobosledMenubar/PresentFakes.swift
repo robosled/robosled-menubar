@@ -81,7 +81,8 @@ struct FixtureProcesses: ProcessTable {
             p(41001, 2401, 24, 3174, "robosled"), p(41002, 2401, 24, 1200, "robosled"), p(41003, 2401, 24, 5000, "robosled"),
             p(41010, 2401, 24, 15, "robosled"), p(41011, 2401, 24, 15, "robosled"), p(41012, 2401, 24, 15, "robosled"),
             p(2500, 1, 25, 200, "Docker Desktop"), p(2510, 2500, 25, 300, "com.docker.backend"),
-            p(2520, 2510, 25, 16494, vm),
+            // On an engine that keeps its peak, a part of the VM is compressed.
+            q(2520, 2510, 25, 16494, vm, vm == "com.docker.sailor" ? nil : 9000),
             p(2600, 1, 26, 120, "Finder"), p(2700, 1, 27, 40, "Menu Helper"),
             p(2801, 1, 28, 300, "node"), p(2802, 1, 29, 200, "node"), p(2803, 1, 30, 150, "node"), p(2804, 1, 31, 400, "language-server"),
             p(2805, 1, 32, 250, "python3"), p(2806, 1, 33, 20, "git"), p(2807, 1, 34, 10, "ssh-agent"),
