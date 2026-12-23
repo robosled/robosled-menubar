@@ -199,7 +199,7 @@ extension Present {
         return .init(name: "reserve-\(pct)", fixture: "idle", change: { $0["mem"] = [
             "reserved_mib": 0, "free_mib": max(0, headroom - kept), "machine_mib": machine, "reserve_mib": kept, "reserve_pct": pct,
             "headroom_mib": headroom, "room_mib": headroom - kept, "outside_mib": machine - headroom, "outside_pct": (machine - headroom) * 100 / machine,
-        ] })
+        ] }, seed: { if pct == 60 { $0.reserveFailure = "robosled did not answer in time; it may have acted" } })
     }
 
     /// The confirmations and a refusal, over the queue fixture. An alert draws only while it runs

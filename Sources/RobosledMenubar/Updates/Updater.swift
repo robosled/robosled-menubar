@@ -50,8 +50,8 @@ final class Updater {
     @ObservationIgnored private let brew: () -> URL?
     @ObservationIgnored private let appPath: String
     @ObservationIgnored private let log: URL
-    @ObservationIgnored private let relaunch: @MainActor () -> Void
-    @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private let relaunch: @MainActor () async -> Bool
+    @ObservationIgnored private(set) var loop: Task<Void, Never>?
 
     private static let enabledKey = "checksForUpdates", recordKey = "updateCheck"
 
@@ -63,7 +63,7 @@ final class Updater {
          brew: @escaping () -> URL? = { Brew.find() },
          appPath: String = Bundle.main.bundlePath,
          log: URL = Updater.logFile,
-         relaunch: @escaping @MainActor () -> Void = Updater.relaunchApp) {
+         relaunch: @escaping @MainActor () async -> Bool = Updater.relaunchApp) {
         (self.fetch, self.runner, self.defaults, self.clock, self.sleep) = (fetch, runner, defaults, clock, sleep)
         (self.installed, self.brew, self.appPath, self.log, self.relaunch) = (installed, brew, appPath, log, relaunch)
         enabled = defaults?.object(forKey: Self.enabledKey) as? Bool ?? true
@@ -134,11 +134,11 @@ final class Updater {
     }
 
     /// Updates each offer, robosled first, as the app restarts after its own: with Homebrew when
-    /// this Mac's `brew` installed the copy in use, else by showing the command to run or, for the
-    /// app, its release page. Said to be updated only when the version Homebrew has installed
+    /// this Mac's `brew` installed the copy in use, else by showing the command to run or the
+    /// release page. Said to be updated only when the version Homebrew has installed
     /// changed: `brew upgrade` also succeeds when its tap does not have the release yet. Each
-    /// brew is waited for however long it takes, the next after it; its output goes to `log`, so
-    /// quitting the app does not stop it.
+    /// brew is waited for up to a week, the next after it; its output goes to `log`, so quitting
+    /// the app does not stop it.
     func update() async {
         let offers = self.offers
         guard !offers.isEmpty, progress == nil else { return }
@@ -150,26 +150,28 @@ final class Updater {
             guard let brew, inUse(c, brew: brew, robosledAt: robosledAt),
                   let before = await Brew.installed(c, brew: brew, runner: runner)
             else {
-                said.append(c == .robosled
-                    ? Said(component: c, text: "To update robosled, run in Terminal:", command: Brew.manual(robosledAt: robosledAt))
-                    : Said(component: c, text: "To update the menu bar, download the zip from its release page and put the Robosled.app in it in place of this one:", link: Brew.releasePage))
+                said.append(byHand(c, robosledAt: robosledAt))
                 continue
             }
             progress = "Updating \(c.title) with Homebrew…"
             Log.actions.say("brew upgrade \(c.tapName)")
             try? FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
+            // A brew an earlier app left running keeps the old file; this one gets its own.
+            try? FileManager.default.removeItem(at: log)
             let (sh, args) = Brew.logged(brew, Brew.upgrade(c), log: log)
             let r = await runner.run(sh, args, environment: nil, timeout: .seconds(7 * 24 * 60 * 60))
             let after = await Brew.installed(c, brew: brew, runner: runner)
             if r.exitCode == 0, !r.timedOut, let after, after != before {
-                said.append(Said(component: c, text: "Updated \(c.title) to \(after)."))
                 Log.actions.say("brew upgrade \(c.tapName): \(before) to \(after)")
-                if c == .menubar { relaunch() }
+                let reopened = c == .menubar ? await relaunch() : true
+                said.append(Said(component: c, text: "Updated \(c.title) to \(after)." + (reopened ? "" : " It did not reopen by itself: quit Robosled and open it again to use it.")))
             } else if r.exitCode == 0, !r.timedOut {
                 said.append(Said(component: c, text: "Homebrew has no newer \(c.title) than \(before) yet. It reads its taps about once a day; to read them now, run this in Terminal, then press Update again:", command: "brew update"))
                 Log.actions.say("brew upgrade \(c.tapName): still \(before)", failure: true)
             } else {
-                let last = ((try? String(contentsOf: log, encoding: .utf8)) ?? "").split(separator: "\n").last.map(String.init) ?? ""
+                // brew's own words are in the log; on stderr is only why `sh` could not open it.
+                let words = r.stderr.isEmpty ? (try? Data(contentsOf: log)) ?? Data() : r.stderr
+                let last = String(decoding: words, as: UTF8.self).split(separator: "\n").last.map(String.init) ?? ""
                 let why = r.timedOut ? "it ran for a week" : "exit \(r.exitCode.map(String.init) ?? "none")"
                 said.append(Said(component: c, text: "brew upgrade \(c.brewName) failed (\(why))\(last.isEmpty ? "" : ": " + SafeText.display(last))"))
                 Log.actions.say("brew upgrade \(c.tapName) failed (\(why))", failure: true)
@@ -184,21 +186,34 @@ final class Updater {
     }
 
     /// Whether the copy `brew` would update is the one in use: robosled from under brew's prefix,
-    /// the app from an Applications folder.
+    /// the app at the link Homebrew leaves under its Caskroom to the one it installed.
     private func inUse(_ c: Component, brew: URL, robosledAt: URL?) -> Bool {
         switch c {
         case .robosled: robosledAt.map { $0.resolvingSymlinksInPath().path.hasPrefix(Brew.prefix(brew) + "/") || $0.path.hasPrefix(Brew.prefix(brew) + "/") } ?? false
-        case .menubar: (appPath as NSString).deletingLastPathComponent.hasSuffix("/Applications")
+        case .menubar: Brew.app(brew) == URL(filePath: appPath).resolvingSymlinksInPath().path
         }
     }
 
-    /// Opens a new copy of the app, from the bundle the cask replaced, then quits this one.
-    static func relaunchApp() {
+    /// What to do by hand for a copy Homebrew did not install.
+    private func byHand(_ c: Component, robosledAt: URL?) -> Said {
+        guard c == .robosled else {
+            return Said(component: c, text: "To update the menu bar, download the zip from its release page and put the Robosled.app in it in place of this one:", link: c.releasePage)
+        }
+        if let command = robosledAt.flatMap({ Brew.installScript(for: $0) }) { return Said(component: c, text: "To update robosled, run in Terminal:", command: command) }
+        return Said(component: c, text: "Homebrew did not install the robosled in use, \(SafeText.display(robosledAt?.path ?? "")). Put the new release in its place:", link: c.releasePage)
+    }
+
+    /// Opens a new copy of the app, from the bundle the cask replaced, then quits this one; false,
+    /// and this one stays, when the new copy did not open.
+    static func relaunchApp() async -> Bool {
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, _ in
-            Task { @MainActor in NSApp.terminate(nil) }
+        do { _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) } catch {
+            Log.actions.say("reopening the app failed: \(error.localizedDescription)", failure: true)
+            return false
         }
+        NSApp.terminate(nil)
+        return true
     }
 }
 

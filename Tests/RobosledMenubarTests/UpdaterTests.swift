@@ -17,6 +17,8 @@ private final class UpdateRig: Sendable {
     let sleeps = Mutex<[Duration]>([])
     let clock = TestClock(Date(timeIntervalSince1970: 1_797_000_000))
     let relaunched = Mutex(0)
+    /// Whether the new copy opens; how often the clock was read; how long brew's upgrades may run.
+    let opens = Mutex(true), clockReads = Mutex(0), patience = Mutex<[Duration]>([])
 
     init(robosled: String = "v1.1.0", menubar: String = "v0.5.0", brewHas: [String: String] = [:],
          upgradeExit: Int = 0, upgradeTo: String? = "2.0.0") throws {
@@ -48,6 +50,22 @@ private final class UpdateRig: Sendable {
         exit 2
         """.write(to: brew, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: brew.path)
+        try installCask(at: appPath)
+    }
+
+    /// Homebrew leaves a link to the app it installed under its Caskroom.
+    func installCask(at app: String) throws {
+        let room = dir.appending(path: "Caskroom/robosled-menubar")
+        try? FileManager.default.removeItem(at: room)
+        try FileManager.default.createDirectory(at: room.appending(path: "0.4.0"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: room.appending(path: "0.4.0/Robosled.app").path, withDestinationPath: app)
+    }
+
+    var runner: Runner {
+        Runner { exe, args, env, timeout in
+            if exe.path == "/bin/sh" { self.patience.withLock { $0.append(timeout) } }
+            return await Runner.process.run(exe, args, environment: env, timeout: timeout)
+        }
     }
 
     deinit { try? FileManager.default.removeItem(at: dir) }
@@ -75,15 +93,15 @@ private final class UpdateRig: Sendable {
         let answers = Runner { _, _, _, _ in RunResult(exitCode: 0, stdout: Data("robosled 1.0.0 (protocol formats: 8)".utf8)) }
         let binary = await RobosledBinary.probe(robosledAt ?? dir.appending(path: "bin/robosled"), runner: answers)
         return Updater(
-            fetch: fetch, runner: .process, defaults: defaults,
-            clock: { self.clock.now },
+            fetch: fetch, runner: runner, defaults: defaults,
+            clock: { self.clockReads.withLock { $0 += 1 }; return self.clock.now },
             sleep: { d in
                 self.sleeps.withLock { $0.append(d) }
                 try await Task.sleep(for: .seconds(3600))
             },
             installed: { Updater.Installed(robosled: binary, app: app) },
             brew: { brewFound ? self.brew : nil }, appPath: appPath, log: log,
-            relaunch: { self.relaunched.withLock { $0 += 1 } })
+            relaunch: { self.relaunched.withLock { $0 += 1 }; return self.opens.withLock { $0 } })
     }
 }
 
@@ -103,9 +121,16 @@ private final class UpdateRig: Sendable {
         #expect(updater.record.error == nil && updater.record.attempted == rig.clock.now)
     }
 
+    /// The schedule has ended by itself.
+    private func scheduleEnds(_ updater: Updater) async {
+        var ended = false
+        Task { await updater.loop?.value; ended = true }
+        await waitFor("the schedule's end") { ended }
+    }
+
     // At launch a check is due when the last is a day old; then the loop sleeps a day. Turning
     // checks off ends the loop with no further check; turning them on checks once the day is
-    // up. Mutation: start the loop whatever the toggle; red.
+    // up. Mutation: start the loop whatever the toggle; it sleeps on, red at the time limit.
     @Test func theDailyScheduleFollowsTheToggle() async throws {
         let rig = try UpdateRig()
         let suite = "updater-tests-\(UUID().uuidString)"
@@ -122,14 +147,14 @@ private final class UpdateRig: Sendable {
         updater.enabled = false
         #expect(defaults.object(forKey: "checksForUpdates") as? Bool == false)
         rig.clock.advance(2 * 24 * 60 * 60)
-        try await Task.sleep(for: .milliseconds(100))
+        await scheduleEnds(updater)
         #expect(rig.fetched == 2)
 
         // A new launch with the same defaults: off, so nothing is read.
         let again = await rig.updater(defaults: defaults)
         #expect(!again.enabled)
         again.start()
-        try await Task.sleep(for: .milliseconds(100))
+        await scheduleEnds(again)
         #expect(rig.fetched == 2)
         #expect(again.record.attempted != nil)
 
@@ -165,8 +190,10 @@ private final class UpdateRig: Sendable {
         let updater = await rig.updater()
         let now = Task { await updater.check() }
         await waitFor { rig.fetched == 2 }
+        let reads = rig.clockReads.withLock { $0 }
         updater.start()
-        try await Task.sleep(for: .milliseconds(100))
+        // The schedule reads the clock and joins the check in one go on the main actor.
+        await waitFor("the schedule") { rig.clockReads.withLock { $0 } > reads }
         #expect(updater.checking && rig.fetched == 2)
         rig.held.withLock { $0 = false }
         await now.value
@@ -229,6 +256,61 @@ private final class UpdateRig: Sendable {
         ])
         #expect(updater.said.map(\.text) == ["Updated robosled to 2.0.0.", "Updated menu bar to 2.0.0."])
         #expect(updater.progress == nil && rig.relaunched.withLock { $0 } == 1)
+        // Mutation: stop brew after 15 minutes again; red.
+        #expect(rig.patience.withLock { $0.count == 2 && $0.allSatisfy { $0 >= .seconds(24 * 60 * 60) } })
+    }
+
+    // The new copy does not open: this one stays, and says what to do.
+    // Mutation: ignore whether it opened; the words end at "2.0.0.", red.
+    @Test func aRelaunchThatFailsIsSaid() async throws {
+        let rig = try UpdateRig(robosled: "v1.0.0", brewHas: ["robosled-menubar": "0.4.0"])
+        rig.opens.withLock { $0 = false }
+        let updater = await rig.updater()
+        await updater.check()
+        await updater.update()
+        #expect(updater.shown.map(\.text) == ["Updated menu bar to 2.0.0. It did not reopen by itself: quit Robosled and open it again to use it."])
+    }
+
+    // The cask's app is in /Applications, the one running in another folder of that name: brew
+    // would update the other copy. Mutation: take any Applications folder as the cask's; red.
+    @Test func anAppThatIsNotTheCasksIsNotUpgraded() async throws {
+        let rig = try UpdateRig(robosled: "v1.0.0", brewHas: ["robosled-menubar": "0.4.0"])
+        let other = rig.dir.appending(path: "other/Applications/Robosled.app")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try rig.installCask(at: other.path)
+        let updater = await rig.updater()
+        await updater.check()
+        await updater.update()
+        #expect(rig.calls.isEmpty && updater.said.map(\.link) == [Component.menubar.releasePage])
+    }
+
+    // brew never ran, as sh could not open its log: what sh says, not the last run's line.
+    // Mutation: read the log alone; the words end at "(exit 1)", red.
+    @Test func aLogThatCannotBeOpenedIsSaid() async throws {
+        let rig = try UpdateRig(menubar: "v0.4.0", brewHas: ["robosled": "1.0.0"])
+        try Data().write(to: rig.log.deletingLastPathComponent()) // a file where the log's folder goes
+        let updater = await rig.updater()
+        await updater.check()
+        await updater.update()
+        #expect(rig.calls.allSatisfy { $0.hasPrefix("list") })
+        #expect(updater.said.first?.text.hasPrefix("brew upgrade robosled failed (exit 1): ") == true)
+        #expect(updater.said.first?.text.contains("brew-upgrade.log") == true)
+    }
+
+    // A brew left by an earlier app still writes to its log: the next run has a file of its own.
+    // Mutation: leave the old file in place (no `removeItem`); its writer's line lands in the new
+    // run's log, red.
+    @Test func aRunDoesNotShareItsLogWithAnOlderOne() async throws {
+        let rig = try UpdateRig(menubar: "v0.4.0", brewHas: ["robosled": "1.0.0"])
+        try FileManager.default.createDirectory(at: rig.log.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("old\n".utf8).write(to: rig.log)
+        let older = try FileHandle(forWritingTo: rig.log)
+        try older.seekToEnd()
+        let updater = await rig.updater()
+        await updater.check()
+        await updater.update()
+        try older.write(contentsOf: Data("older brew\n".utf8))
+        #expect(try String(contentsOf: rig.log, encoding: .utf8) == "==> Upgrading robosled\n")
     }
 
     // A tap that does not have the release yet: brew upgrade succeeds and changes nothing, which
@@ -260,7 +342,7 @@ private final class UpdateRig: Sendable {
             Updater.Said(component: .robosled, text: "To update robosled, run in Terminal:",
                          command: "curl -fsSL https://raw.githubusercontent.com/robosled/robosled/main/install.sh | sh"),
             Updater.Said(component: .menubar, text: "To update the menu bar, download the zip from its release page and put the Robosled.app in it in place of this one:",
-                         link: URL(string: "https://github.com/robosled/robosled-menubar/releases/latest")),
+                         link: Component.menubar.releasePage),
         ])
         #expect(rig.relaunched.withLock { $0 } == 0)
     }
@@ -290,7 +372,10 @@ private final class UpdateRig: Sendable {
         await updater.check()
         await updater.update()
         #expect(rig.calls.isEmpty)
-        #expect(updater.said.map(\.command) == ["brew install robosled/tap/robosled"])
+        // Another copy from the tap would leave this one in use: no command.
+        // Mutation: offer `brew install` for it; red.
+        #expect(updater.said == [Updater.Said(component: .robosled, text: "Homebrew did not install the robosled in use, /somewhere/else/robosled. Put the new release in its place:",
+                                              link: Component.robosled.releasePage)])
     }
 
     // No brew at all: commands only, nothing run.

@@ -243,12 +243,12 @@ extension JSONLTail {
         runs.apply(line("r", 1, 1, enqueue("t1")))
         runs.apply(line("r", 1, 2, .waiting(.init(reason: "behind_ticket", ahead: "x"))))
         runs.apply(line("r", 1, 3, .waiting(.init(reason: "room_short", roomMiB: 100))))
-        runs.apply(line("r", 1, 4, .waiting(.init(reason: "behind_head", noPass: "too_long"))))
+        runs.apply(line("r", 1, 4, .waiting(.init(reason: "behind_head"))))
         runs.apply(line("r", 2, 1, enqueue("t2")))
         runs.apply(line("r", 2, 2, .waiting(.init(reason: "restart_calm"))))
 
         let first = runs.waiting(ticketName: "t1")
-        #expect(first?.waiting == .init(reason: "behind_head", noPass: "too_long"))
+        #expect(first?.waiting == .init(reason: "behind_head"))
         #expect(first?.waitingNS == 4_000_000_000 && first?.typicalS == 30 && first?.needMiB == 512)
         #expect(runs.waiting(ticketName: "t2")?.waiting?.reason == "restart_calm")
         #expect(runs.waiting(ticketName: "t3") == nil)
@@ -322,7 +322,7 @@ extension JSONLTail {
         runs.apply(line("c", 1, 20, .waiting(.init(reason: "behind_ticket", ahead: "t1"))))
         runs.apply(line("a", 1, 40, .waiting(.init(reason: "room_short"))))
         runs.apply(line("a", 1, 50, .admitted("h")))
-        runs.apply(line("b", 1, 55, .waiting(.init(reason: "behind_head", noPass: "too_long"))))
+        runs.apply(line("b", 1, 55, .waiting(.init(reason: "behind_head"))))
         let s = { (from: Int64, to: Int64, reason: String) in Runs.HeadReason(fromNS: from * 1_000_000_000, toNS: to * 1_000_000_000, reason: reason) }
         #expect(runs.headReasons(fromNS: 0, toNS: 200_000_000_000) == [s(10, 40, "room_short"), s(40, 50, "room_short"), s(55, 87, "behind_head")])
         #expect(runs.headReasons(fromNS: 45_000_000_000, toNS: 60_000_000_000) == [s(45, 50, "room_short"), s(55, 60, "behind_head")])

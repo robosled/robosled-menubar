@@ -292,8 +292,6 @@ private func document(_ name: String, _ change: ((inout [String: Any]) -> Void)?
         (.init(reason: "room_short", roomMiB: 400), true, "Needs 1.5 GiB, 400 MiB free on the machine"),
         (.init(reason: "room_short"), false, "Needs 1.5 GiB, more than is free"),
         (.init(reason: "behind_head"), false, "Fits, but behind the first in line"),
-        (.init(reason: "behind_head", noPass: "too_long"), false, "Fits, but runs longer than the first in line waits"),
-        (.init(reason: "behind_head", noPass: "no_typical"), false, "Fits, but behind the first in line"),
         (.init(reason: "behind_ticket", ahead: "t"), false, "Waits its turn"),
         (.init(reason: "section_busy"), false, "Waiting for the queue"),
         (.init(reason: "watch_level"), false, "Memory is tight"),

@@ -62,6 +62,7 @@ enum Present {
                 if settings[name] != nil || over != nil {
                     let store = Store(feed: feed(over ?? variants.first { $0.name == "queue" }!, fixtures: fixtures, live: false))
                     await store.readOnce()
+                    over?.seed?(store)
                     show(SettingsView(store: store, loginItem: (settings[name] ?? nil).map { LoginItem(showing: $0) } ?? LoginItem()), kind: "settings", name: name, at: i)
                     continue
                 }
