@@ -186,16 +186,17 @@ private final class Collected: Sendable {
 
     // The R1 case: the consumer of PR 5's store, which returns from its loop when robosled is not
     // found and asks again, then leaves for good. Mutation: poll from a task of the source's own
-    // that feeds the stream, as before (a loop that outlives its consumer); the loops left behind
-    // go on looking for robosled after the consumer is gone, red.
+    // that feeds the stream, as before (a loop that outlives its consumer); a loop left behind
+    // keeps the source alive after the consumer is gone, red at the time limit.
     @Test func oneLoopPollsAndItEndsWithItsConsumer() async throws {
         let data = try Fixture.data("status-idle.json")
         let fake = Scripted([RunResult(exitCode: 0, stdout: data)])
         let looks = Mutex(0)
-        let source = fake.source { looks.withLock { $0 += 1; return $0 == 1 ? nil : release.url } }
-        await source.setInterval(.milliseconds(50))
-        let start = ContinuousClock.now
-        let consumer = Task {
+        weak var left: StatusSource?
+        do {
+            let source = fake.source { looks.withLock { $0 += 1; return $0 == 1 ? nil : release.url } }
+            left = source
+            await source.setInterval(.milliseconds(50))
             for await p in source.readings() where p.reading == .problem(.notFound) { break }
             var n = 0
             for await p in source.readings() {
@@ -204,12 +205,9 @@ private final class Collected: Sendable {
                 if n == 20 { break }
             }
         }
-        await consumer.value
-        let (took, looked) = (ContinuousClock.now - start, looks.withLock { $0 })
-        // One loop at 50 ms: 21 looks take a second at least.
-        #expect(looked == 21 && took >= .milliseconds(950), "\(looked) looks in \(took)")
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(looks.withLock { $0 } == looked, "polling went on without a consumer")
+        #expect(looks.withLock { $0 } == 21, "a look for each reading taken")
+        await eventually { left == nil }
+        #expect(left == nil, "polling went on without a consumer")
     }
 
     // The successor of `ended()`'s `consumed = false`: a consumer cancelled from outside, as a new

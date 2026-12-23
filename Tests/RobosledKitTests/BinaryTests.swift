@@ -152,7 +152,8 @@ import Testing
         let leftover: @Sendable () -> pid_t? = { pid_t((try? String(contentsOf: ready, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") }
         let wait: @Sendable (Duration) async -> Void = { d in
             if run.waits.withLock({ $0 += 1; return $0 }) > 1 { try? await Task.sleep(for: d); return }
-            await eventually { timedOut ? FileManager.default.fileExists(atPath: ready.path) : run.finished.withLock { $0 } }
+            // The test's end ends this wait too: a script that fails before `ready` leaves no poll behind.
+            await eventually { run.finished.withLock { $0 } || timedOut && FileManager.default.fileExists(atPath: ready.path) }
         }
         let script = "\(setup)\necho $! > \"$READY.new\" && mv \"$READY.new\" \"$READY\"\n\(end)"
         let r = await withTaskCancellationHandler {
