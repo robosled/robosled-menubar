@@ -42,12 +42,16 @@ final class Store {
     /// The share of this Mac kept free for the person, from the last reading that gave it; kept
     /// while a reading has no `mem`, nil from a robosled older than `robosled memory <pct>%`.
     var reservePct: Int?
-    /// What the slider asks for, shown in place of the reading's figure until a reading shows the
-    /// value written, or the write is refused; the write in flight and the last value written.
+    /// What the slider asks for, shown in place of the reading's figure until the reading after
+    /// its write, or until the write is refused (`reserveFailure` says why, until the next move).
     var reserveAsked: Int?
+    var reserveFailure: String?
+    /// A write is in flight; the value asked was written, and no reading came since.
     var reserveWriting = false
-    @ObservationIgnored var reserveSent: Int?
+    @ObservationIgnored var reserveTaken = false
     @ObservationIgnored var reserveWrite: Task<Void, Never>?
+    /// How long the slider rests before its value is written.
+    @ObservationIgnored var reserveDelay: Duration = .milliseconds(400)
     /// Why the last action failed, said under the lists until `until`.
     var failure: (text: String, until: Date)?
     /// The outside list's last scan; `outsideUnread` when the process table could not be listed.
@@ -85,7 +89,7 @@ final class Store {
     /// One confirmation at a time.
     @ObservationIgnored private var acting = false
     /// Counts the restarts a new choice in Settings makes; what an older loop brings is dropped.
-    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private(set) var generation = 0
     @ObservationIgnored private var transitions = LogTransitions()
 
     private static let binaryKey = "robosled", stateDirKey = "stateDirectory", hostsKey = "machines"
@@ -140,7 +144,7 @@ final class Store {
         (lastSample, holdLiveSince) = (nil, nil)
         // An action in flight finishes into nothing: what it left pending goes with it.
         (reserves, editing, moving, starting, drag, watchAsked) = ([:], nil, nil, [], nil, nil)
-        (reservePct, reserveAsked, reserveSent) = (nil, nil, nil)
+        (reservePct, reserveAsked, reserveFailure, reserveTaken, reserveWriting, reserveWrite) = (nil, nil, nil, false, false, nil)
         transitions.restarted()
         start()
     }

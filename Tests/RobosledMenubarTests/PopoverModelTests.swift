@@ -16,6 +16,8 @@ final class FakeRobosled: Sendable {
     private let docker = Mutex<Data?>(nil)
     /// While true, a `memory` run waits: a write in flight.
     let holdsWrites = Mutex(false)
+    /// The one value, "30%", whose write ends all the same.
+    let released = Mutex("")
     static let fixtures = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../RobosledKitTests/Fixtures")
 
     /// `fixture`: a status document of the Kit's fixtures, `status-NAME.json`, read with its
@@ -58,7 +60,7 @@ final class FakeRobosled: Sendable {
             case "report": return RunResult(exitCode: 1)
             case let word?:
                 recorded.withLock { $0.append(args) }
-                while word == "memory", holdsWrites.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(10)) }
+                while word == "memory", holdsWrites.withLock({ $0 }), released.withLock({ $0 }) != args.last { try? await Task.sleep(for: .milliseconds(10)) }
                 return answers.withLock { $0[word] } ?? RunResult(exitCode: 0)
             case nil: return RunResult(exitCode: 64)
             }

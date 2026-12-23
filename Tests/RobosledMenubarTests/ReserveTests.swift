@@ -106,6 +106,103 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         #expect(store.reserveAsked == nil)
     }
 
+    // Settings says why under the slider, until the next move. Mutation: say it in the popover alone; red.
+    @Test func aRefusalIsSaidWhereTheSliderIs() async {
+        let fake = FakeRobosled()
+        fake.edit { $0["mem"] = mem(20) }
+        let store = fake.store()
+        store.reserveDelay = .zero
+        await store.readOnce()
+        fake.answer("memory", 1, stderr: "robosled: the configuration cannot be written")
+        store.askReserve(40)
+        await waitFor { fake.calls.count == 1 && !store.reserveWriting }
+        #expect(store.reserveFailure == "robosled: the configuration cannot be written" && store.live!.failure == store.reserveFailure)
+        store.askReserve(41)
+        #expect(store.reserveFailure == nil)
+    }
+
+    // † Moved to 40 while 30 is written and refused: 40 is written after it.
+    // Mutation: give the knob back to the reading after any refusal; 40 is never written, red.
+    @Test func aMoveDuringARefusedWriteIsWritten() async {
+        let fake = FakeRobosled()
+        fake.edit { $0["mem"] = mem(20) }
+        let store = fake.store()
+        store.reserveDelay = .zero
+        await store.readOnce()
+        fake.holdsWrites.withLock { $0 = true }
+        fake.answer("memory", 64, stderr: "robosled: usage")
+        store.askReserve(30)
+        await waitFor("the first write") { fake.calls.count == 1 }
+        store.askReserve(40)
+        fake.holdsWrites.withLock { $0 = false }
+        await waitFor("the second write") { fake.calls.count == 2 && !store.reserveWriting }
+        #expect(fake.calls == [["memory", "30%"], ["memory", "40%"]] && store.reserveAsked == nil)
+    }
+
+    // A drag goes on when a write ends: what it passes is not written, only where it rests.
+    // Mutation: write the newer value as soon as the write before it ends; 31 is written, red.
+    @Test func aDragPastTheEndOfAWriteIsOneMoreWrite() async {
+        let fake = FakeRobosled()
+        fake.edit { $0["mem"] = mem(20) }
+        let store = fake.store()
+        store.reserveDelay = .zero
+        await store.readOnce()
+        fake.holdsWrites.withLock { $0 = true }
+        store.askReserve(30)
+        await waitFor("the first write") { fake.calls.count == 1 }
+        store.reserveDelay = .seconds(3600)
+        store.askReserve(31)
+        fake.holdsWrites.withLock { $0 = false }
+        await waitFor("its end") { !store.reserveWriting }
+        store.reserveDelay = .zero
+        store.askReserve(32)
+        await waitFor("the last write") { fake.calls.count > 1 && !store.reserveWriting }
+        #expect(fake.calls == [["memory", "30%"], ["memory", "32%"]])
+    }
+
+    // The reserve is set in Terminal after the app's write: the knob follows the reading.
+    // Mutation: let go only of a figure the reading shows; the knob stays at 30, red.
+    @Test func theReadingAfterAWriteMovesTheKnob() async {
+        let fake = FakeRobosled()
+        fake.edit { $0["mem"] = mem(20) }
+        let store = fake.store()
+        store.reserveDelay = .zero
+        await store.readOnce()
+        store.askReserve(30)
+        await waitFor { fake.calls.count == 1 && !store.reserveWriting }
+        #expect(store.reserveAsked == 30)
+        fake.edit { $0["mem"] = mem(40) }
+        await store.readOnce()
+        #expect(store.reserveAsked == nil && store.reservePct == 40)
+    }
+
+    // Another robosled is chosen while a write runs: a move made then does not wait for that write.
+    // Mutation: leave `reserveWriting` set in `restart()`; 40 is never written, red at the time limit.
+    // Mutation: let the old write's end pass the generation check; it ends the new write's turn, red.
+    @Test func aMoveAfterARestartIsWritten() async {
+        let fake = FakeRobosled()
+        fake.edit { $0["mem"] = mem(20) }
+        let store = fake.store()
+        store.reserveDelay = .zero
+        await store.readOnce()
+        fake.holdsWrites.withLock { $0 = true }
+        store.askReserve(30)
+        await waitFor("the first write") { fake.calls.count == 1 }
+        let old = store.reserveWrite
+        store.choose(binary: nil)
+        defer { store.stopPolling() }
+        await waitFor("the new reading") { store.binary != nil }
+        store.askReserve(40)
+        await waitFor("the write after it") { fake.calls.count == 2 }
+        #expect(fake.calls == [["memory", "30%"], ["memory", "40%"]])
+        // The old write ends while the new one runs.
+        fake.released.withLock { $0 = "30%" }
+        await old?.value
+        #expect(store.reserveWriting && store.reserveAsked == 40)
+        fake.holdsWrites.withLock { $0 = false }
+        await waitFor("its end") { !store.reserveWriting }
+    }
+
     // robosled's two parts are two legend items, each in its own colour, the reserved one under
     // a shortfall in its warning colour. Mutation: give the reserved item robosled's kind; red.
     @Test func robosledsTwoItems() async {
