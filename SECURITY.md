@@ -32,7 +32,8 @@ The adversary controls GitHub's answer or the path to it. The answer decides onl
 its tag is read as three numbers and compared with the versions installed, and nothing from it
 reaches a command line or a path. Every `brew` command is built from fixed names
 (`brew upgrade --formula robosled/tap/robosled`, `brew upgrade --cask
-robosled/tap/robosled-menubar`), and runs only when the person presses Update. What gets installed
+robosled/tap/robosled-menubar`), and runs only when the person presses Update. Stop, once confirmed,
+sends `SIGINT` to the `brew` the app started and its children. What gets installed
 is the tap's formula or cask, whose sha256 Homebrew checks; the API cannot move that anchor.
 
 Its actions are robosled's own commands, run with their arguments as an array, and, here, stopping

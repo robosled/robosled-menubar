@@ -39,6 +39,12 @@ package enum AlertText {
             confirm: "Stop")
     }
 
+    package static func stopUpdate(_ c: Component) -> Alert {
+        Alert(title: "Stop updating \(c.title)?",
+              message: "Homebrew is interrupted as by Ctrl-C in Terminal, and may leave the update half done. A large download can take many minutes.",
+              confirm: "Stop")
+    }
+
     /// `host`: another machine's, named in the title.
     package static func cancel(_ ticket: StatusDocument.Ticket, host: String? = nil) -> Alert {
         Alert(

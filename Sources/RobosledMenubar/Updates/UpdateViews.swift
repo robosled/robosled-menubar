@@ -6,10 +6,11 @@ import SwiftUI
 /// say; nothing otherwise.
 struct UpdateLine: View {
     let updater: Updater
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         if updater.hasNews {
-            UpdateNews(updater: updater)
+            UpdateNews(updater: updater) { dismiss() }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
             Divider()
@@ -21,6 +22,8 @@ struct UpdateLine: View {
 /// what it did, and the commands to run by hand. In the popover and in Settings.
 private struct UpdateNews: View {
     let updater: Updater
+    /// Closes the popover before the alert.
+    var beforeAsking: () -> Void = {}
 
     var body: some View {
         let offers = updater.offers
@@ -38,6 +41,10 @@ private struct UpdateNews: View {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
                     Text(progress).font(.caption).foregroundStyle(.secondary)
+                    if updater.canStop {
+                        Spacer(minLength: 8)
+                        Button("Stop") { beforeAsking(); updater.stop() }.controlSize(.small)
+                    }
                 }
             }
             ForEach(updater.shown, id: \.component) { said in

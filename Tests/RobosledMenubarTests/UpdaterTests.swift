@@ -43,6 +43,7 @@ private final class UpdateRig: Sendable {
                 echo "$name $(cat "$d/has-$name")"; exit 0 ;;
             upgrade)
                 echo "==> Upgrading $name"
+                [ -f "$d/hangs" ] && sh -c 'echo downloading; exec sleep 100'
                 code=$(cat "$d/upgrade-exit")
                 [ "$code" = 0 ] || { echo "upgrade failed here" >&2; exit "$code"; }
                 [ -f "$d/upgrade-to" ] && cp "$d/upgrade-to" "$d/has-$name"
@@ -98,7 +99,8 @@ private final class UpdateRig: Sendable {
         }
     }
 
-    @MainActor func updater(robosledAt: URL? = nil, app: Version? = Version(0, 4, 0), defaults: UserDefaults? = nil, brewFound: Bool = true) async -> Updater {
+    @MainActor func updater(robosledAt: URL? = nil, app: Version? = Version(0, 4, 0), defaults: UserDefaults? = nil, brewFound: Bool = true,
+                            ask: @escaping @MainActor (AlertText.Alert) -> Bool = { _ in Issue.record("nothing asks here"); return false }) async -> Updater {
         let answers = Runner { _, _, _, _ in RunResult(exitCode: 0, stdout: Data("robosled 1.0.0 (protocol formats: 8)".utf8)) }
         let binary = await RobosledBinary.probe(robosledAt ?? dir.appending(path: "bin/robosled"), runner: answers)
         return Updater(
@@ -110,7 +112,7 @@ private final class UpdateRig: Sendable {
             },
             installed: { Updater.Installed(robosled: binary, app: app) },
             brew: { brewFound ? self.brew : nil }, appPath: appPath, log: log,
-            relaunch: { self.relaunched.withLock { $0 += 1 }; return self.opens.withLock { $0 } })
+            relaunch: { self.relaunched.withLock { $0 += 1 }; return self.opens.withLock { $0 } }, ask: ask)
     }
 }
 
@@ -449,6 +451,34 @@ private final class UpdateRig: Sendable {
         #expect(updater.said.map(\.text) == ["brew upgrade robosled failed (exit 1): upgrade failed here",
                                             "brew upgrade robosled-menubar failed (exit 1): upgrade failed here"])
         #expect(rig.relaunched.withLock { $0 } == 0)
+    }
+
+    // † A brew that hangs in a child of its own, as in a download. Stop asks first; refused, brew runs
+    // on. Then it gets what Ctrl-C sends, the next component is left alone, and Update can run again.
+    // Mutation: signal brew alone, not its group; its shell waits for the child, red at the time limit.
+    // Mutation: stop without asking; red. Mutation: go on to the next component; red.
+    @Test func aHungBrewIsStoppedOnlyWhenAsked() async throws {
+        let rig = try UpdateRig(brewHas: ["robosled": "1.0.0", "robosled-menubar": "0.4.0"])
+        let hangs = rig.dir.appending(path: "bin/hangs"), said = "==> Upgrading robosled\ndownloading\n"
+        try Data().write(to: hangs)
+        let asked = Mutex<[String]>([]), answer = Mutex(false)
+        let updater = await rig.updater { a in asked.withLock { $0.append(a.title) }; return answer.withLock { $0 } }
+        await updater.check()
+        updater.stop()
+        #expect(!updater.canStop && asked.withLock { $0.isEmpty })
+        let update = Task { await updater.update() }
+        await waitFor("brew's child") { (try? String(contentsOf: rig.log, encoding: .utf8)) == said }
+        updater.stop()
+        #expect(asked.withLock { $0 } == ["Stop updating robosled?"] && updater.canStop && updater.progress == "Updating robosled with Homebrew…")
+        answer.withLock { $0 = true }
+        updater.stop()
+        #expect(!updater.canStop && updater.progress == "Stopping brew…")
+        await update.value
+        #expect(updater.said.map(\.text) == ["Stopped brew upgrade robosled. It may be half done: press Update to run it again."])
+        #expect(updater.progress == nil && rig.calls.filter { $0.hasPrefix("upgrade") }.count == 1)
+        try FileManager.default.removeItem(at: hangs)
+        await updater.update()
+        #expect(updater.said.first?.text == "Updated robosled to 2.0.0.")
     }
 
     // brew writes to a file in the app's caches, not to the app's pipes, so a quit does not end it

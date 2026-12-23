@@ -148,7 +148,8 @@ an Update button:
   `brew upgrade --cask robosled/tap/robosled-menubar`. The app keeps running while brew replaces
   it, and restarts once the installed version changed. When the tap does not have the release yet,
   the app says so, changes nothing, and offers `brew update`: Homebrew reads its taps about once a
-  day. The app waits for brew for up to a week. brew writes to
+  day. The app waits for brew for up to a week; Stop, beside what it is doing, interrupts brew as
+  Ctrl-C does, once you confirm. brew writes to
   `~/Library/Caches/io.github.robosled.menubar/brew-upgrade.log`, not to the app, so quitting the
   app does not stop it; the app then does not say how it ended.
 - For anything else the button runs nothing. For robosled it shows the command to run, with a Copy

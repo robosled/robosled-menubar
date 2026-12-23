@@ -37,6 +37,11 @@ package struct Runner: Sendable {
     /// neither extends the run nor holds its result.
     package static let process = Runner { await spawn($0, $1, $2, $3) }
 
+    /// Set around a run the person may stop: it gets a process group of its own, and cancelling its
+    /// task sends the group `SIGINT`, as Ctrl-C does, every 10 s until it has exited, as brew ignores
+    /// one at times. Any other run ignores a cancelled task.
+    @TaskLocal package static var stoppable = false
+
     /// Stdout keeps at most this much; the rest is read and dropped.
     static let outputLimit = 16 << 20
     /// Stderr keeps at most this much, for its first lines; the rest is read and dropped.
@@ -58,7 +63,8 @@ package struct Runner: Sendable {
         }
         var env = ProcessInfo.processInfo.environment
         env.merge(environment ?? [:]) { _, new in new }
-        let (pid, error) = start(exe.path, [exe.path] + args, env.map { "\($0)=\($1)" }, stdout: out[1], stderr: err[1])
+        let stoppable = Self.stoppable
+        let (pid, error) = start(exe.path, [exe.path] + args, env.map { "\($0)=\($1)" }, stdout: out[1], stderr: err[1], group: stoppable)
         close(out[1])
         close(err[1])
         guard error == 0 else {
@@ -68,7 +74,7 @@ package struct Runner: Sendable {
         }
         spawned(pid)
 
-        let child = Child(pid: pid), outRead = out[0], errRead = err[0]
+        let child = Child(pid: pid, group: stoppable), outRead = out[0], errRead = err[0]
         Task {
             await wait(timeout)
             child.signal(SIGTERM)
@@ -76,17 +82,21 @@ package struct Runner: Sendable {
             child.signal(SIGKILL)
             child.giveUp()
         }
-        return await withCheckedContinuation { (k: CheckedContinuation<RunResult, Never>) in
-            let join = Join(child: child, continuation: k)
-            Thread.detachNewThread { join.stdout(drain(outRead, exited: { child.exited }, gaveUp: { child.gaveUp }, limit: outputLimit)) }
-            Thread.detachNewThread { join.stderr(drain(errRead, exited: { child.exited }, gaveUp: { child.gaveUp }, limit: errorLimit)) }
-            Thread.detachNewThread { join.exit(child.reap()) }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (k: CheckedContinuation<RunResult, Never>) in
+                let join = Join(child: child, continuation: k)
+                Thread.detachNewThread { join.stdout(drain(outRead, exited: { child.exited }, gaveUp: { child.gaveUp }, limit: outputLimit)) }
+                Thread.detachNewThread { join.stderr(drain(errRead, exited: { child.exited }, gaveUp: { child.gaveUp }, limit: errorLimit)) }
+                Thread.detachNewThread { join.exit(child.reap()) }
+            }
+        } onCancel: {
+            if stoppable { Task { while child.signal(SIGINT) { await wait(.seconds(10)) } } }
         }
     }
 
     /// posix_spawn with only stdin, stdout and stderr open in the child, and default signal handling.
     /// The pid, and 0 or the error posix_spawn returned.
-    private static func start(_ path: String, _ argv: [String], _ envp: [String], stdout: Int32, stderr: Int32) -> (pid_t, Int32) {
+    private static func start(_ path: String, _ argv: [String], _ envp: [String], stdout: Int32, stderr: Int32, group: Bool) -> (pid_t, Int32) {
         var actions: posix_spawn_file_actions_t?
         var attr: posix_spawnattr_t?
         posix_spawn_file_actions_init(&actions)
@@ -103,7 +113,7 @@ package struct Runner: Sendable {
         sigfillset(&all)
         posix_spawnattr_setsigmask(&attr, &none)
         posix_spawnattr_setsigdefault(&attr, &all)
-        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF))
+        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF | (group ? POSIX_SPAWN_SETPGROUP : 0))) // group 0: its own
 
         let cArgv = argv.map { strdup($0) } + [nil]
         let cEnvp = envp.map { strdup($0) } + [nil]
@@ -144,11 +154,13 @@ package struct Runner: Sendable {
 /// The child and whether it has exited: no signal is sent once it has, so a reused pid is never hit.
 private final class Child: Sendable {
     let pid: pid_t
+    /// It leads a process group of its own, which its signals go to.
+    let group: Bool
     private let state = Mutex((exited: false, signalled: false, gaveUp: false))
 
-    init(pid: pid_t) { self.pid = pid }
+    init(pid: pid_t, group: Bool) { (self.pid, self.group) = (pid, group) }
 
-    /// Whether a signal was sent: only the timeout sends one.
+    /// Whether a signal was sent: by the timeout, or by stopping a `stoppable` run.
     var timedOut: Bool { state.withLock { $0.signalled } }
 
     /// Whether it has exited: everything it wrote is in the pipes by then.
@@ -163,7 +175,7 @@ private final class Child: Sendable {
         state.withLock {
             guard !$0.exited else { return false }
             $0.signalled = true
-            kill(pid, sig)
+            kill(group ? -pid : pid, sig)
             return true
         }
     }
