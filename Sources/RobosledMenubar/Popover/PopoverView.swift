@@ -110,7 +110,7 @@ struct PopoverView: View {
                 .id(Disclosures.Block.outside)
             Divider()
         }
-        let dockerModel = DockerModel(store.dockerShown, backend: store.outside?.dockerBackend)
+        let dockerModel = store.dockerModel
         if !dockerModel.isEmpty {
             DockerSection(model: dockerModel, vmMiB: live.memory.dockerMiB, disclosures: $disclosures, highlighted: lit == .docker)
                 .id(Disclosures.Block.docker)

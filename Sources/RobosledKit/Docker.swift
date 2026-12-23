@@ -59,6 +59,9 @@ package enum DockerReading: Sendable, Equatable {
     /// `status` could refuse), or a document without a `docker` object. The section is not drawn.
     case unsupported
     case problem(Problem)
+
+    /// Docker reading is turned off, or not for this machine: nothing of Docker's is drawn.
+    package var isOff: Bool { if case .section(let s) = self { s.state == "off" } else { false } }
 }
 
 private struct DockerDocument: Decodable {

@@ -97,7 +97,7 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
             d["vm"] = ["mem_mib": 16009, "identified": false, "footprint_mib": 16494]
         }))
         // robosled finds none, or two it cannot tell apart. Mutation: say none was found; red.
-        #expect(m.onMac == "A 15.6 GiB VM; its process on the Mac could not be told")
+        #expect(m.onMac == "A 15.6 GiB VM; its memory on the Mac is unknown")
         // Mutation: the parts from the raw `footprint_mib`; red.
         #expect(m.bar.isEmpty)
     }
@@ -125,49 +125,43 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
         #expect(m.note == text && m.headline == text)
     }
 
-    // Docker Desktop on Apple Virtualization, where robosled finds no VM: the line says so and the block recommends Docker VMM.
+    // Docker Desktop on Apple Virtualization, where robosled finds no VM: the line says which engine it is.
     // Mutation: keep `not_running`'s words with a backend found; red.
-    // Mutation: recommend on Docker VMM too; the `.vmm` reading gets a recommendation, red.
-    @Test func anotherBackendRecommendsDockerVMM() throws {
+    // Mutation: say it on Docker VMM too; red.
+    @Test func anotherBackendIsNamed() throws {
         let notRunning = try reading(docker { d in
             d["state"] = "not_running"
             d["vm"] = ["mem_mib": NSNull(), "identified": false, "footprint_mib": NSNull()]
             d["free_est_mib"] = NSNull()
             d["containers"] = [Any]()
         })
-        let m = DockerModel(notRunning, backend: .appleVirtualization)
-        #expect(m.headline == "Docker's VM runs on Apple Virtualization framework, not Docker VMM")
-        #expect(m.recommendation?.hasPrefix("Switch to Docker VMM: Apple Virtualization keeps") == true)
-        #expect(m.recommendation?.hasSuffix("Settings → General → Virtual Machine Manager → Docker VMM, then Apply & restart.") == true)
-        #expect(DockerModel(notRunning, backend: .qemu).recommendation?.hasPrefix("Switch to Docker VMM: Docker VMM gives") == true)
-        #expect(DockerModel(notRunning, backend: .vmm).recommendation == nil)
-        #expect(DockerModel(notRunning).note == "No Docker Desktop VM on the Apple hypervisor is running. OrbStack and Colima are not read")
+        #expect(DockerModel(notRunning, backend: .appleVirtualization).headline
+            == "Docker's VM runs on Apple Virtualization framework; robosled reads containers only on Docker VMM")
+        for backend in [DockerBackend.vmm, nil] {
+            #expect(DockerModel(notRunning, backend: backend).note == "No Docker Desktop VM on the Apple hypervisor is running. OrbStack and Colima are not read")
+        }
     }
 
-    // robosled 0.15 and later read Docker's VM on Docker VMM only; an older one read Apple Virtualization's.
-    // Mutation: always say robosled reads Docker's VM only on Docker VMM; the reading with figures, red.
-    // Mutation: no recommendation beside a problem; red.
-    @Test(arguments: [("ok", false), ("not_running", true), ("no_reading", true), ("problem", true)])
-    func theReadingClauseOnlyWithoutFigures(_ state: String, _ clause: Bool) throws {
-        let r: DockerReading = state == "problem" ? .problem(.timedOut) : try reading(docker { d in
-            guard state != "ok" else { return }
-            d["state"] = state
+    // The VM the process table found, where robosled gives none: its figure on the line, no VM size
+    // and no containers, and why. A reading with a figure is robosled's, whatever the table found.
+    // Mutation: keep the engine's words for the line; red. Mutation: the table's figure first; red.
+    // Mutation: draw a block for `off`; red.
+    @Test func theTablesVMIsTheFigureWhereRobosledGivesNone() throws {
+        let none = try reading(docker { d in
+            d["state"] = "not_running"
             d["vm"] = ["mem_mib": NSNull(), "identified": false, "footprint_mib": NSNull()]
             d["free_est_mib"] = NSNull()
             d["containers"] = [Any]()
         })
-        let text = try #require(DockerModel(r, backend: .appleVirtualization).recommendation)
-        #expect(text.contains("robosled reads Docker's VM only there") == clause)
-        #expect(text.hasSuffix("Settings → General → Virtual Machine Manager → Docker VMM, then Apply & restart."))
-    }
-
-    // Mutation: recommend before the `off` check; a block of the recommendation alone, red.
-    // Mutation: recommend without a reading; red.
-    @Test func noBlockNoRecommendation() throws {
-        let off = try reading(docker { $0["state"] = "off"; $0["reason"] = "config" })
-        #expect(DockerModel(off, backend: .appleVirtualization).isEmpty)
-        #expect(DockerModel(nil, backend: .appleVirtualization).isEmpty)
-        #expect(DockerModel(.unsupported, backend: .appleVirtualization).isEmpty)
+        let vm = { (ram: Int64, compressed: Int64) in OutsideList.Named(name: "Docker's VM", mib: 17602, ramMiB: ram, compressedMiB: compressed) }
+        let m = DockerModel(none, backend: .appleVirtualization, vm: vm(8827, 19456))
+        #expect(m.headline == "8.6 GiB in RAM, 19.0 GiB compressed or in swap" && m.note == "Docker's VM runs on Apple Virtualization framework; robosled reads containers only on Docker VMM")
+        #expect(m.bar.isEmpty && m.rows.isEmpty && m.freeInVM == nil)
+        #expect(DockerModel(nil, backend: .qemu, vm: vm(1024, 0)).headline == "1.0 GiB in RAM")
+        #expect(DockerModel(.unsupported, backend: .qemu, vm: vm(1024, 0)).note?.hasPrefix("Docker's VM runs on QEMU; ") == true)
+        #expect(DockerModel(.problem(.timedOut), backend: .qemu, vm: vm(1024, 0)).note == "robosled status --docker did not answer in time")
+        #expect(DockerModel(try reading(), backend: .appleVirtualization, vm: vm(1, 0)).onMac == "On the Mac 16.1 GiB, more than its 15.6 GiB VM")
+        #expect(DockerModel(try reading(docker { $0["state"] = "off" }), backend: .appleVirtualization, vm: vm(1024, 0)).isEmpty)
     }
 
     // Mutation: draw a note for `off`; a machine with Docker reading turned off then carries a Docker line, red.

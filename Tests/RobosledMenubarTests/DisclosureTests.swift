@@ -152,6 +152,15 @@ import Testing
         #expect(spans.map(\.fromNS) == [0, 50] && spans.map(\.toNS) == [40, 70])
     }
 
+    // The strip under the timeline draws those spans. Mutation: give it the rows' waits as they are; red.
+    @MainActor @Test func theTimelinesStripHasTheSpans() async throws {
+        let store = FakeRobosled().store()
+        await store.readOnce()
+        let model = try #require(store.timeline(range: .day, end: nil, label: nil)), waits = try #require(model.strip).waits
+        #expect(model.rows.filter { $0.waitFromNS != nil }.count > waits.count && !waits.isEmpty)
+        #expect(zip(waits, waits.dropFirst()).allSatisfy { $0.toNS < $1.fromNS })
+    }
+
     // The bar's part under the pointer. Mutation: compare with `<=`; the edge is the left part's, red.
     @Test func thePartUnderThePointer() {
         let bar = [0.25, 0, 0.25, 0.5].map { MemoryModel.Segment(kind: .used, fraction: $0) }

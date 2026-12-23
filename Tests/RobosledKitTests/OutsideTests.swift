@@ -39,11 +39,11 @@ private func busy(_ change: ((inout [String: Any]) -> Void)? = nil) throws -> St
     try StatusDocument.decode(Fixture.data("status-v2-busy.json", change))
 }
 
-private func scan(_ entries: [ProcessEntry], _ apps: [App], doc: StatusDocument? = nil, vm: Bool = false, me: Int32 = 9999,
+private func scan(_ entries: [ProcessEntry], _ apps: [App], doc: StatusDocument? = nil, vm: Bool = false, finds: Bool = false, me: Int32 = 9999,
                   system: SystemMemory = .init()) throws -> OutsideList {
     let d = try doc ?? busy()
     return try #require(OutsideScan(table: Table(entries: entries, figures: system), apps: { apps }, uid: mine, me: me)
-        .scan(holds: d.holds, tickets: d.tickets, dockerVMPresent: vm))
+        .scan(holds: d.holds, tickets: d.tickets, dockerVMPresent: vm, findsDockerVM: finds))
 }
 
 private func dockerApp() -> App { App(600, "Docker Desktop", bundle: "com.docker.docker", regular: false) }
@@ -116,6 +116,42 @@ private let dockerProcesses = [
                        p(900, 1, 9, 900, "com.apple.Virtualization.VirtualMachine")]
             + vms.enumerated().map { p(620 + Int32($0), 1, 6, 5000, $1) }
         #expect(try scan(entries, [dockerApp(), App(900, "Other VM")]).dockerBackend == backend)
+    }
+
+    // robosled gives no figure on these engines: the table's process is Docker's VM, with what it
+    // has in RAM apart from what is compressed, and leaves Docker's row, so nothing counts it twice.
+    // Mutation: its footprint as its RAM; red. Mutation: leave it in the row; red.
+    // Mutation: look for Apple's program alone; QEMU's is not found, red.
+    @Test(arguments: ["com.apple.Virtualization.VirtualMachine", "qemu-system-aarc"])
+    func theTableFindsDockersVM(_ program: String) throws {
+        let entries = [p(600, 1, 6, 200, "Docker Desktop"), p(610, 600, 6, 300, "com.docker.backend"), p(620, 1, 6, 5000, program, ram: 2000, cmp: 3500)]
+        let list = try scan(entries, [dockerApp()], finds: true)
+        let vm = OutsideList.Named(name: "Docker's VM", mib: 5000, ramMiB: 2000, compressedMiB: 3500)
+        #expect(list.dockerVM == vm && list.rows.map(\.mib) == [500] && list.rows[0].ramMiB == 0)
+        // Without Docker Desktop among the apps there is no row for it to leave.
+        let hidden = try scan(entries, [], finds: true)
+        #expect(hidden.dockerVM == vm && hidden.yours.mib == 500)
+        // Not asked for, or robosled gives the figure: none from the table.
+        #expect(try scan(entries, [dockerApp()]).dockerVM == nil && scan(entries, [dockerApp()]).rows[0].mib == 5500)
+        #expect(try scan(entries, [dockerApp()], vm: true, finds: true).dockerVM == nil)
+    }
+
+    // Only what is surely Docker's: one VM in Docker's coalition, on an engine robosled does not read.
+    // The rest stays where it was. Mutation: match the program by name alone; Lima's is Docker's, red.
+    // Mutation: the first of two; red. Mutation: one beside Docker VMM's, which robosled reads; red.
+    // Mutation: a VM in a job's tree, whose hold counts it; red. Mutation: count the VM programs of
+    // every coalition; with Lima's running, Docker's goes back to outside, red.
+    @Test func aVMThatIsNotSurelyDockersStaysInOutside() throws {
+        let apple = "com.apple.Virtualization.VirtualMachine"
+        let docker = [p(600, 1, 6, 200, "Docker Desktop"), p(610, 600, 6, 300, "com.docker.backend")]
+        let lima = try scan(docker + [p(900, 1, 9, 100, "limactl"), p(901, 1, 9, 4000, apple, ram: 4000)], [dockerApp()], finds: true)
+        #expect(lima.dockerVM == nil && lima.rows.map(\.mib) == [500] && lima.yours.mib == 4100)
+        let both = try scan(docker + [p(620, 1, 6, 5000, apple, ram: 5000), p(901, 1, 9, 4000, apple)], [dockerApp()], finds: true)
+        #expect(both.dockerVM?.ramMiB == 5000 && both.rows.map(\.mib) == [500] && both.yours.mib == 4000)
+        let two = try scan(docker + [p(620, 1, 6, 5000, apple, ram: 5000), p(621, 1, 6, 1000, apple, ram: 1000)], [dockerApp()], finds: true)
+        #expect(two.dockerVM == nil && two.rows.map(\.mib) == [6500])
+        #expect(try scan(docker + [p(620, 1, 6, 5000, "com.docker.sailor"), p(621, 1, 6, 1000, apple, ram: 1000)], [dockerApp()], finds: true).dockerVM == nil)
+        #expect(try scan(docker + [p(41001, 1, 6, 10, "robosled"), p(620, 41001, 6, 5000, "qemu-system-aarc", ram: 5000)], [dockerApp()], finds: true).dockerVM == nil)
     }
 
     // Mutation: an empty list when the table cannot be listed; red.

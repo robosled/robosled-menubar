@@ -335,7 +335,7 @@ extension Store {
             return m
         }
         m.free = Words.free(mem)
-        guard let bar = MemoryBar(doc, dockerMiB: remote == nil ? MemoryBar.docker(dockerShown) : nil), let machine = mem.machineMiB, machine > 0 else {
+        guard let bar = MemoryBar(doc, dockerMiB: remote == nil ? dockerPartMiB : nil), let machine = mem.machineMiB, machine > 0 else {
             m.free! += " · \(Formatting.size(mem.reservedMiB)) reserved"
             return m
         }
@@ -347,7 +347,7 @@ extension Store {
         m.jobs = MemoryBar.jobRows(doc.holds).map { .init(index: $0.index, color: colors[$0.index], label: $0.label, text: $0.text, note: $0.note) }
         m.inUse = Formatting.size(bar.segments.prefix { $0.kind != .reserved }.reduce(0) { $0 + $1.mib })
         m.ofMachine = "of \(Formatting.size(machine)) RAM in use"
-        m.legend = bar.legend(dockerAgeS: dockerAt.map { Int64(now.timeIntervalSince($0)) }).map { item in
+        m.legend = bar.legend(dockerAgeS: MemoryBar.docker(dockerShown) == nil ? nil : dockerAt.map { Int64(now.timeIntervalSince($0)) }).map { item in
             let kind: MemoryModel.Kind = switch item.kind {
             case .outside: .outside
             case .docker: .docker

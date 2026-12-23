@@ -30,6 +30,89 @@ private final class Reads: Sendable {
     nonisolated func forceTerminate() -> Bool { false }
 }
 
+/// Docker Desktop's VM on Apple Virtualization, which robosled does not read: a footprint of 3 GiB,
+/// 2 GiB in RAM and 1.5 GiB compressed.
+@MainActor @Suite(.timeLimit(.minutes(1))) struct DockerVMFromTheTableTests {
+    private final class Desktop: RunningApp {
+        let processIdentifier: pid_t = 699, localizedName: String? = "Docker Desktop", bundleIdentifier: String? = OutsideScan.dockerBundle
+        let isRegular = false, isTerminated = false
+        func terminate() -> Bool { false }
+        func forceTerminate() -> Bool { false }
+    }
+
+    private func store(_ fake: FakeRobosled) -> Store {
+        let p = { (pid: Int32, name: String, mib: Int64, ram: Int64, compressed: Int64) in
+            ProcessEntry(pid: pid, ppid: 1, uid: getuid(), name: name, coalition: 7, footprint: mib << 20, resident: ram << 20, compressed: compressed << 20)
+        }
+        return fake.store(table: Table(entries: [p(699, "Docker Desktop", 1024, 1024, 0), p(700, "com.docker.backend", 0, 0, 0),
+                                                 p(701, "com.apple.Virtualization.VirtualMachine", 3072, 2048, 1536)]), apps: { [Desktop()] })
+    }
+
+    /// The memory section once robosled has answered `--docker` and the table was read.
+    private func memory(_ store: Store) async -> MemoryModel {
+        store.setVisible(.popover, true)
+        await store.readOnce()
+        store.setVisible(.popover, false) // ends the scans of the open popover
+        await store.scanOutside()
+        return store.live!.memory
+    }
+
+    // Docker is a part of its own beside outside, by what the VM has in RAM, as outside's zones
+    // are: together they are what outside was, and its compressed pages stay in the compressor's.
+    // Mutation: the VM's footprint for the part; red. Mutation: take robosled's figure alone; no
+    // part, red. Mutation: say the slower reading's age beside the table's figure; "40 s ago", red.
+    @Test func dockerIsApartFromOutside() async throws {
+        let fake = FakeRobosled()
+        fake.answerDocker(state: "off")
+        let off = await memory(store(fake))
+        #expect(off.dockerMiB == nil && !off.legend.contains { $0.kind == .docker }, "off is off")
+        fake.answerDocker(state: "not_running")
+        let store = store(fake)
+        _ = await memory(store)
+        fake.advance(40)
+        let m = store.live!.memory
+        #expect(m.dockerMiB == 2048 && m.outsideMiB == off.outsideMiB - 2048)
+        #expect(m.legend.first { $0.kind == .docker }?.text == "Docker 2.0 GiB")
+        #expect(m.segments.filter { $0.kind == .docker }.map(\.hover) == ["Docker 2.0 GiB"])
+        #expect(abs(m.segments.reduce(0) { $0 + $1.fraction } - 1) < 1e-9)
+        // Another machine's bar has no part for this Mac's VM. Mutation: give it to every bar; red.
+        store.hostNames = ["test-host"]
+        store.hostReader.machines["test-host"]?.state.take(.reading(.document(store.document!, [])), host: "test-host", at: store.now)
+        guard case .live(let there) = store.popover(host: "test-host").body else { Issue.record("no document"); return }
+        #expect(there.memory.dockerMiB == nil && there.memory.outsideMiB == off.outsideMiB)
+        // The alert gives the app with its VM, both as footprints, as its row's size is.
+        // Mutation: leave the table's VM out of it; red. Mutation: its RAM there; red.
+        var said = ""
+        store.ask = { said = $0.message; return false }
+        store.askToQuit(try #require(store.outside?.rows.first { $0.isDocker }))
+        #expect(said.hasPrefix("With its VM it uses about 4.0 GiB."))
+    }
+
+    // The table is read before robosled answers, which may be `off`: nothing of Docker's shows
+    // until then. An answer is good for that however old: a robosled that does not know `--docker`
+    // is asked once. Mutation: draw the table's VM before an answer; it flashes up, red.
+    // Mutation: only while the answer is fresh; the part goes after a minute, red.
+    @Test func theTablesVMWaitsForRobosledsAnswer() async {
+        let fake = FakeRobosled()
+        let store = store(fake)
+        await store.readOnce()
+        await store.scanOutside()
+        #expect(store.docker == nil && store.live!.memory.dockerMiB == nil && store.dockerModel.isEmpty)
+        #expect(await memory(store).dockerMiB == 2048 && store.docker == .unsupported)
+        fake.advance(600)
+        #expect(store.live!.memory.dockerMiB == 2048 && store.dockerModel.headline == "2.0 GiB in RAM, 1.5 GiB compressed or in swap")
+    }
+
+    // robosled read the VM: its figure, once. Mutation: let the scan find it all the same (no
+    // `!dockerVMPresent`); red.
+    @Test func robosledsOwnFigureIsTheOnlyOne() async {
+        let fake = FakeRobosled()
+        fake.answerDocker("docker-ok.json")
+        let store = store(fake)
+        #expect(await memory(store).dockerMiB == 16494 && store.outside?.dockerVM == nil)
+    }
+}
+
 @MainActor @Suite(.timeLimit(.minutes(1))) struct OutsideQuitTests {
     // A row's Quit, shown on hover, is also its keyboard and accessibility action; Force Quit when
     // offered; nothing while quitting, on another machine, or for a row that runs jobs.

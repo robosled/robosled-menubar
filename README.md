@@ -45,16 +45,21 @@ under the bar.
 
 Docker's VM comes from `robosled status --docker`, which in robosled 0.15 and later reads it on
 Docker Desktop's Docker VMM backend only. From menu bar app 0.4.1, when the process table shows
-Docker Desktop's VM on another backend, Apple Virtualization or QEMU, the Docker block says so and
-recommends Docker VMM (in Docker Desktop: Settings, General, Virtual Machine Manager). The app tells
+Docker Desktop's VM on another backend, Apple Virtualization or QEMU, the Docker block says so. The app tells
 the backend by the VM's program among the processes in Docker Desktop's resource coalitions, as
 macOS groups an app's processes: `com.docker.sailor` is Docker VMM,
 `com.apple.Virtualization.VirtualMachine` Apple Virtualization, and `qemu-system-…` QEMU. A Docker
-Desktop whose VM runs under another name, as older releases' Docker VMM may, gets no recommendation.
-Docker VMM gives memory back to the Mac soon after containers end, and Apple Virtualization keeps its peak: in our
-measurement on a 16 GiB MacBook Air with Docker Engine 29.9.3, after the container was removed the
-VM went from 9,399 to 3,283 MiB within 8 s on Docker VMM, and from 10,885 to 10,885 MiB on Apple
-Virtualization. The app never changes Docker's settings.
+Desktop whose VM runs under another name, as older releases' Docker VMM may, is not told.
+
+After 0.4.2 Docker keeps its own part of the bar on those backends too: what the VM has in RAM, from
+the process table, as outside's parts are counted; its compressed pages are in the compressor's part.
+On Docker VMM the part is the VM's footprint, as robosled gives it, which counts compressed pages at
+full size. Another program's VM, such as Lima's or UTM's, is never taken for Docker's: it stays in
+outside, as do two VMs in Docker's coalitions, which cannot be told apart.
+
+On Apple Virtualization the VM keeps its peak: in our measurement on a 16 GiB MacBook Air with Docker
+Engine 29.9.3 it held 10,885 MiB both before and after the container was removed. The app never
+changes Docker's settings.
 
 From the popover it can withdraw, reorder, start now, mark and stop jobs, set a running job's
 reserve, switch the watchdog, and quit an app outside robosled, each through robosled's own
@@ -107,8 +112,8 @@ by default, offered once the app runs from `/Applications`.
 - Memory only. It shows no CPU, network, disk, battery or temperature readings; the one CPU fact
   is robosled's own, a job marked idle once it has used next to no CPU for 30 minutes.
 - With robosled 0.15 or later, Docker's VM is read only on Docker Desktop's Docker VMM backend: on
-  Apple Virtualization or QEMU the Docker block says so and gives no figure for the VM. OrbStack
-  and Colima are not read.
+  Apple Virtualization or QEMU the Docker block gives what the VM has in RAM and compressed, without
+  the VM's own size or its containers. OrbStack and Colima are not read.
 - On another machine, what outside robosled is made of is what `ps` gives: memory in RAM only, no
   compressed or swapped memory; on Linux, processes are listed by name, not grouped into apps.
 - It frees no memory by itself and changes no setting of Docker. Its only mark on macOS's settings
@@ -264,8 +269,8 @@ command needed before is free, and this app shows what runs, what waits and why.
 ### How much memory is Docker Desktop's VM using on my Mac?
 
 On Docker Desktop's Docker VMM backend, the Docker block shows how much of the VM is on the Mac and
-the VM's size, read by robosled 0.15 or later. On Apple Virtualization or QEMU it says the VM is not
-read there and recommends Docker VMM, which gives memory back to the Mac soon after containers end.
+the VM's size, read by robosled 0.15 or later. On Apple Virtualization or QEMU it shows how much of the
+VM is in RAM and how much compressed, without its containers.
 The app never changes Docker's settings.
 
 ### Can I watch other Macs or Linux machines?

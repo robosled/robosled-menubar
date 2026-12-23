@@ -25,26 +25,27 @@ extension Store {
     /// the main actor; a list that comes back once the popover has closed or opened again is dropped.
     func scanOutside() async {
         guard let doc = document else { return }
-        let (loop, feed, docker) = (outsideLoop, feed, MemoryBar.docker(dockerShown) != nil)
+        let (loop, feed, docker) = (outsideLoop, feed, dockerShown)
         let list = await Self.offMain(feed, doc, docker)
         guard loop == outsideLoop else { return }
         (outside, outsideUnread) = (list, list == nil)
         quitting.keep(Set(list?.rows.map(\.app.processIdentifier) ?? []))
     }
 
-    @concurrent private nonisolated static func offMain(_ feed: Feed, _ doc: StatusDocument, _ dockerVMPresent: Bool) async -> sending OutsideList? {
-        scan(feed, doc, dockerVMPresent)
+    @concurrent private nonisolated static func offMain(_ feed: Feed, _ doc: StatusDocument, _ docker: DockerReading?) async -> sending OutsideList? {
+        scan(feed, doc, docker)
     }
 
-    private nonisolated static func scan(_ feed: Feed, _ doc: StatusDocument, _ dockerVMPresent: Bool, readsMemory: Bool = true) -> sending OutsideList? {
-        OutsideScan(table: feed.processTable, apps: feed.apps).scan(holds: doc.holds, tickets: doc.tickets, dockerVMPresent: dockerVMPresent, readsMemory: readsMemory)
+    private nonisolated static func scan(_ feed: Feed, _ doc: StatusDocument, _ docker: DockerReading?, readsMemory: Bool = true) -> sending OutsideList? {
+        OutsideScan(table: feed.processTable, apps: feed.apps).scan(holds: doc.holds, tickets: doc.tickets, dockerVMPresent: MemoryBar.docker(docker) != nil,
+                                                                       findsDockerVM: docker?.isOff != true, readsMemory: readsMemory)
     }
 
     /// The job check read again when the person answers, against the reading then: the list may
     /// be 5 s old. An app no longer listed is left to `Quitting`'s `isTerminated`. The compressor
     /// and swap are not read: the check needs the jobs only.
     private func runsNoJob(_ row: OutsideList.Row) -> Bool {
-        let refused: String? = if let doc = document, let list = Self.scan(feed, doc, MemoryBar.docker(dockerShown) != nil, readsMemory: false) {
+        let refused: String? = if let doc = document, let list = Self.scan(feed, doc, dockerShown, readsMemory: false) {
             list.rows.first { $0.app.processIdentifier == row.app.processIdentifier }?.runsJobs == true ? "\(row.name) now runs a robosled job: it was not quit." : nil
         } else {
             "The process table could not be read: \(row.name) was not quit."
@@ -58,7 +59,7 @@ extension Store {
     /// Asks, then quits the app as the Dock does; `Quitting` reads `isTerminated` before the call.
     func askToQuit(_ row: OutsideList.Row) {
         let containers = if case .section(let s)? = dockerShown { s.containers.count } else { 0 }
-        let alert = OutsideList.quitAlert(row, holds: document?.holds ?? [], containers: containers, vmMiB: MemoryBar.docker(dockerShown))
+        let alert = OutsideList.quitAlert(row, holds: document?.holds ?? [], containers: containers, vmMiB: dockerVMMiB)
         var q = quitting
         let called = q.quit(row.app, alert: alert, now: now) { ask($0) && runsNoJob(row) }
         quitting = q

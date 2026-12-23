@@ -102,11 +102,24 @@ package struct OutsideScan {
         return names.contains { $0.hasPrefix("qemu-system") } ? .qemu : nil
     }
 
+    /// Docker Desktop's VM on an engine robosled does not read: the one VM program in a coalition of
+    /// Docker's, told as the backend is. Nil for none, for Docker VMM, and for two, which cannot be
+    /// told apart, as robosled gives no figure then; another program's VM is in no coalition of Docker's.
+    static func dockerVM(_ procs: [ProcessEntry], coalitions: Set<UInt64>) -> ProcessEntry? {
+        guard let backend = dockerBackend(procs, coalitions: coalitions), backend != .vmm else { return nil }
+        let vms = procs.filter {
+            $0.coalition.map(coalitions.contains) == true && ($0.name == "com.apple.Virtualization.VirtualMachine" || $0.name.hasPrefix("qemu-system"))
+        }
+        return vms.count == 1 && vms[0].resident > 0 ? vms[0] : nil
+    }
+
     /// Nil when the process table cannot be listed. The jobs' trees (live holds' and live tickets'
     /// pids and every process under them) are in no row; an app whose group holds one is not quit.
     /// `dockerVMPresent`: the bar draws Docker's VM, so its process leaves Docker's row;
-    /// `readsMemory`: false leaves the compressor and swap unread.
-    package func scan(holds: [StatusDocument.Hold], tickets: [StatusDocument.Ticket], dockerVMPresent: Bool, readsMemory: Bool = true) -> OutsideList? {
+    /// `findsDockerVM`: robosled gives no figure for it, so the table's (`dockerVM`) is the list's
+    /// `dockerVM`, and leaves the rows the same way; `readsMemory`: false leaves the compressor and swap unread.
+    package func scan(holds: [StatusDocument.Hold], tickets: [StatusDocument.Ticket], dockerVMPresent: Bool, findsDockerVM: Bool = false,
+                      readsMemory: Bool = true) -> OutsideList? {
         guard let procs = table.list() else { return nil }
         let byPID = Dictionary(procs.map { ($0.pid, $0) }) { a, _ in a }
         let children = Dictionary(grouping: procs, by: \.ppid)
@@ -120,6 +133,7 @@ package struct OutsideScan {
         let dockerApp = apps.first { $0.bundleIdentifier == Self.dockerBundle }
         let dockerCoalitions = Set(procs.filter { $0.name == Self.dockerBackend }.compactMap(\.coalition)
             + [dockerApp.flatMap { byPID[$0.processIdentifier]?.coalition }].compactMap { $0 })
+        let vm = findsDockerVM && !dockerVMPresent ? Self.dockerVM(procs.filter { !jobs.contains($0.pid) }, coalitions: dockerCoalitions) : nil
         // Each app's group: its coalition, or where that cannot be read, its tree.
         var members: [Key: [any RunningApp]] = [:]
         if let dockerApp { members[dockerCoalitions.isEmpty ? .tree(dockerApp.processIdentifier) : .docker] = [dockerApp] }
@@ -145,7 +159,7 @@ package struct OutsideScan {
         }
         let busy = Set(jobs.compactMap { byPID[$0].flatMap(group) })
         var (bytes, ram, compressed, yours, yoursRAM, yoursCompressed) = ([Key: Int64](), [Key: Int64](), [Key: Int64](), [String: Int64](), Int64(0), Int64(0))
-        for p in procs where !jobs.contains(p.pid) {
+        for p in procs where !jobs.contains(p.pid) && p.pid != vm?.pid {
             let key = group(p)
             if dockerVMPresent, key == .docker, Self.dockerVMs.contains(p.name) { continue }
             if let key {
@@ -176,7 +190,9 @@ package struct OutsideScan {
             yours: .init(name: "Your other processes", mib: OutsideList.mib(yours.values.reduce(0, Self.plus)), ramMiB: OutsideList.mib(yoursRAM),
                          compressedMiB: OutsideList.mib(yoursCompressed)),
             yoursTop: Array(top.sorted { ($0.mib, $1.name) > ($1.mib, $0.name) }.prefix(5)), system: readsMemory ? table.memory() : SystemMemory(),
-            dockerBackend: Self.dockerBackend(procs, coalitions: dockerCoalitions))
+            dockerBackend: Self.dockerBackend(procs, coalitions: dockerCoalitions), dockerVM: vm.map {
+                .init(name: "Docker's VM", mib: OutsideList.mib($0.footprint), ramMiB: OutsideList.mib($0.resident), compressedMiB: OutsideList.mib($0.compressed))
+            })
     }
 
     /// Bytes summed over a table, which may be another host's: saturating, never trapping.
@@ -270,6 +286,9 @@ package struct OutsideList {
     package let system: SystemMemory
     /// What Docker Desktop's running VM runs on; nil when none was found.
     package var dockerBackend: DockerBackend? = nil
+    /// Docker's VM as the table has it, where robosled gives none; in no row. The bar draws what it
+    /// has in RAM, as the zones are: its compressed pages are in the compressor's.
+    package var dockerVM: Named? = nil
 
     /// Said under the list's first line: the rows' figures are footprints.
     package static let footprintNote = "Each app's size includes its compressed and swapped memory, as in Activity Monitor, "

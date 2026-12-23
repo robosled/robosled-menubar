@@ -6,6 +6,11 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+### Removed
+
+- The app no longer recommends Docker VMM, as files that containers append to in shared folders can be
+  damaged on it ([docker/desktop-feedback#839](https://github.com/docker/desktop-feedback/issues/839)).
+
 ### Fixed
 
 - An app of the outside list that does not take the request to quit, or to force quit, now says "did
@@ -24,6 +29,9 @@ All notable changes to this project are recorded here. The format follows
 - VoiceOver reads the reserve slider's percent and size.
 - A running job with two marks, such as "next to stop" and "stopped once", keeps its name and its
   whole Stop button: the marks go on a line below the name.
+- Docker keeps its own part of the bar, legend item and figure when Docker Desktop's VM runs on Apple
+  Virtualization or QEMU, which robosled does not read: the app takes what the VM has in RAM
+  from the process table. It was counted in outside.
 - The Docker block reads Docker only while the popover is open, not for the timeline, and no longer
   draws an old reading as current after the Mac's clock was set back.
 - The Docker block names "Apple Virtualization framework" as Docker's settings do, and no longer says

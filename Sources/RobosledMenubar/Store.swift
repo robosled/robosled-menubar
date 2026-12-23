@@ -140,6 +140,8 @@ final class Store {
     private func restart() {
         stopPolling()
         (source, binary, report, reportAt, reportTask) = (nil, nil, nil, nil, nil)
+        // Asked again at once: another state directory turns Docker reading off, and without a
+        // reading Docker's memory would be drawn in outside for the 30 s until the next.
         (docker, dockerAt, dockerSource) = (nil, nil, nil)
         (lastSample, holdLiveSince) = (nil, nil)
         // An action in flight finishes into nothing: what it left pending goes with it.
@@ -154,6 +156,18 @@ final class Store {
     /// The Docker reading to draw: none once it is older than `DockerSource.shownFor`, as one
     /// taken before the popover was last closed is.
     var dockerShown: DockerReading? { DockerSource.shown(docker, taken: dockerAt, now: now) }
+
+    /// Docker's VM from the process table, where robosled gives no figure; only once robosled has
+    /// answered, as Docker reading may be off. An old answer will do: it says no more than that.
+    private var tableVM: OutsideList.Named? { docker.map { !$0.isOff } == true && MemoryBar.docker(dockerShown) == nil ? outside?.dockerVM : nil }
+
+    /// The bar's Docker part: robosled's figure, the VM's footprint, else what the table's VM has in RAM.
+    var dockerPartMiB: Int64? { MemoryBar.docker(dockerShown) ?? tableVM?.ramMiB }
+
+    /// The VM's footprint, as the outside rows' sizes are.
+    var dockerVMMiB: Int64? { MemoryBar.docker(dockerShown) ?? tableVM?.mib }
+
+    var dockerModel: DockerModel { DockerModel(dockerShown, backend: outside?.dockerBackend, vm: tableVM) }
 
     var icon: IconState { reading.map(IconState.init) ?? .idle }
 

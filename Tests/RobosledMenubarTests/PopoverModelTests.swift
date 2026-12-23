@@ -46,6 +46,10 @@ final class FakeRobosled: Sendable {
 
     /// `status --docker` prints the Kit's fixture of this name.
     func answerDocker(_ fixture: String) { docker.withLock { $0 = try! Data(contentsOf: Self.fixtures.appending(path: fixture)) } }
+    /// `status --docker` finds no VM and says this state.
+    func answerDocker(state: String) {
+        docker.withLock { $0 = Data(#"{"schema":1,"docker":{"state":"\#(state)","reason":"","vm":{"mem_mib":null,"identified":false,"footprint_mib":null},"free_est_mib":null,"containers":[]}}"#.utf8) }
+    }
 
     var calls: [[String]] { recorded.withLock { $0 } }
     var now: Date { clock.now }
