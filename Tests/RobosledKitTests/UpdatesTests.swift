@@ -87,4 +87,22 @@ import Testing
         #expect(Brew.prefix(URL(filePath: "/opt/homebrew/bin/brew")) == "/opt/homebrew")
         #expect(Brew.prefix(URL(filePath: "/usr/local/bin/brew")) == "/usr/local")
     }
+
+    // A home or a brew whose path holds a space, quotes and shell text: brew runs, and writes to the
+    // file of exactly that name. Mutation: paste the log's path, or brew's, into the script; red.
+    @Test func brewsPathsAreNeverScriptText() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "logged-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let odd = root.appending(path: #"a "b" 'c' $(touch ran) `touch ran`; touch ran"#, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: odd, withIntermediateDirectories: true)
+        let (brew, log) = (odd.appending(path: "brew"), odd.appending(path: "brew.log"))
+        try "#!/bin/sh\necho \"$*\"\n".write(to: brew, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: brew.path)
+        let (sh, args) = Brew.logged(brew, ["upgrade", "$(touch ran)"], log: log)
+        let r = await Runner.process.run(sh, args, environment: nil, timeout: .seconds(30))
+        #expect(r.exitCode == 0 && r.stderr.isEmpty)
+        #expect(try String(contentsOf: log, encoding: .utf8) == "upgrade $(touch ran)\n")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: odd.path).sorted() == ["brew", "brew.log"])
+        #expect(args[1] == Brew.logged(URL(filePath: "/b"), [], log: URL(filePath: "/l")).1[1])
+    }
 }

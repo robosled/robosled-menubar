@@ -61,5 +61,5 @@ again then.
 
 What it does not defend: a writer of the state directory can still aim a stop at any process
 running the same `robosled` file, such as another `robosled run`, one robosled itself would not stop
-included, or a `robosled status --observe`. The confirmation then shows that process's real command
+included, or a `robosled status`. The confirmation then shows that process's real command
 line, and the person decides.
