@@ -74,6 +74,14 @@ import Testing
         }
     }
 
+    // The same app under another user is a row's memory there no more than here.
+    // Mutation: group a bundle's processes whatever their uid; the row takes the other's 2 GiB, red.
+    @Test func anotherUsersCopyOfAnAppIsNotInThePersonsRow() throws {
+        let t = try #require(RemoteProcesses(ps + "\n 1800     1   502 2097152 /Applications/Example Browser.app/Contents/MacOS/Example Browser"))
+        let list = try #require(OutsideScan(table: t, apps: { t.apps }, uid: t.uid, me: -1).scan(holds: [], tickets: [], dockerVMPresent: false, readsMemory: false))
+        #expect(list.rows.first { $0.name == "Example Browser" }?.ramMiB == 2246)
+    }
+
     // Mutation: take the uid of the first process instead of the first line; red.
     @Test func noUidNoTable() {
         #expect(RemoteProcesses("    1     0     0  12000 /sbin/launchd\n") == nil && RemoteProcesses("") == nil)

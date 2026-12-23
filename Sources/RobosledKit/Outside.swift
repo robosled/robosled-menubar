@@ -67,7 +67,7 @@ package enum DockerBackend: Sendable, Equatable {
     package var name: String {
         switch self {
         case .vmm: "Docker VMM"
-        case .appleVirtualization: "Apple Virtualization"
+        case .appleVirtualization: "Apple Virtualization framework"
         case .qemu: "QEMU"
         }
     }

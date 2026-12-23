@@ -84,7 +84,7 @@ final class Store {
     @ObservationIgnored private var reportAt: Date?
     @ObservationIgnored private var reportTask: Task<Void, Never>?
     @ObservationIgnored private var dockerTask: Task<Void, Never>?
-    /// Asks for `status --docker` at most once in 30 s, and only while a surface is visible.
+    /// Asks for `status --docker` at most once in 30 s, and only while the popover is visible.
     @ObservationIgnored private var dockerSource: DockerSource?
     /// One confirmation at a time.
     @ObservationIgnored private var acting = false
@@ -192,7 +192,8 @@ final class Store {
     func askToCancel(_ ticket: StatusDocument.Ticket, host: String? = nil) {
         let id = SafeText.display(ticket.id)
         if let host { return remote(AlertText.cancel(ticket, host: host), RobosledID(ticket.id).map { .cancel($0) }, on: host) }
-        guard let binary, !acting, let cid = RobosledID(ticket.id) else { return Log.actions.say("cancel not asked, \(acting ? "another action is in flight" : "no robosled"): ticket \(id)") }
+        guard let cid = RobosledID(ticket.id) else { return Log.actions.say("cancel not asked, its id was not understood: ticket \(id)") }
+        guard let binary, !acting else { return Log.actions.say("cancel not asked, \(acting ? "another action is in flight" : "no robosled"): ticket \(id)") }
         acting = true
         Log.actions.say("cancel asked: ticket \(id)")
         Task {
@@ -336,10 +337,8 @@ final class Store {
         let summary = doc.map { "holds \($0.holds.count) tickets \($0.tickets.count) attempts \(snapshot.runs.attempts.count)" } ?? "no document"
         Present.log("reading \(icon) \(summary) record \(recordState)")
         #endif
-        if !visible.isEmpty {
-            refreshReport()
-            refreshDocker()
-        }
+        if !visible.isEmpty { refreshReport() }
+        if visible.contains(.popover) { refreshDocker() } // the timeline draws nothing of Docker's
         #if DEBUG
         if let label = Present.askStop, let h = doc?.holds.first(where: { $0.label == label && $0.stoppable == true }) {
             Present.askStop = nil
@@ -350,7 +349,7 @@ final class Store {
 
     private func checkHolds() { unchecked = Set((document?.holds ?? []).filter { !canInspect($0, inspector: feed.inspector) }.map(\.name)) }
 
-    /// `robosled status --json --docker`; the source keeps it to once in 30 s while a surface is visible.
+    /// `robosled status --json --docker`; the source keeps it to once in 30 s while the popover is visible.
     private func refreshDocker() {
         guard let binary else { return }
         let source = dockerSource ?? DockerSource(runner: runner)
@@ -368,7 +367,7 @@ final class Store {
 
     /// `robosled report --days 1 --json`, at most once a minute: robosled does the counting.
     private func refreshReport() {
-        guard let binary, reportTask == nil, reportAt.map({ feed.clock().timeIntervalSince($0) >= 60 }) ?? true
+        guard let binary, reportTask == nil, reportAt.map({ !(0..<60).contains(feed.clock().timeIntervalSince($0)) }) ?? true
         else { return }
         let (runner, url, generation) = (runner, binary.url, generation)
         reportTask = Task {

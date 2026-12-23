@@ -113,10 +113,11 @@ package actor DockerSource {
     /// gives up after 10 s, so only a reading from before the surface was last closed is older.
     package static let shownFor: TimeInterval = 60
 
-    /// The reading taken at `taken`, or nil once it is older than `shownFor`: its figures may no
+    /// The reading taken at `taken`, or nil once it is older than `shownFor`, or taken later than
+    /// `now`, as after the Mac's clock was set back: its figures may no
     /// longer hold, and the next reading replaces it within seconds.
     package static func shown(_ reading: DockerReading?, taken: Date?, now: Date) -> DockerReading? {
-        guard let taken, now.timeIntervalSince(taken) <= shownFor else { return nil }
+        guard let taken, (0...shownFor).contains(now.timeIntervalSince(taken)) else { return nil }
         return reading
     }
 
@@ -132,7 +133,7 @@ package actor DockerSource {
     package func read(_ binary: RobosledBinary, at now: Date) async -> DockerReading? {
         let stamp = FileStamp(binary.url)
         if let r = refused, r.url == binary.url, r.stamp == stamp { return nil }
-        guard last.map({ now.timeIntervalSince($0) >= Self.every }) ?? true else { return nil }
+        guard last.map({ !(0..<Self.every).contains(now.timeIntervalSince($0)) }) ?? true else { return nil }
         last = now
         let reading = interpretDocker(await runner.run(binary.url, ["status", "--json", "--docker"], environment: nil, timeout: .seconds(10)))
         refused = reading == .unsupported ? stamp.map { (binary.url, $0) } : nil

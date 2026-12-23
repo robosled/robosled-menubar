@@ -29,7 +29,7 @@ final class HostReader {
     var machines: [String: Machine] = [:]
     @ObservationIgnored private let feed: Feed
     @ObservationIgnored private var reads: [String: Task<Void, Never>] = [:]
-    @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private(set) var loop: Task<Void, Never>?
     @ObservationIgnored private var outsideReads: [String: Task<Void, Never>] = [:]
     /// The machine whose detail is shown: only its outside is read, and another's is dropped.
     @ObservationIgnored var shown: String? {
@@ -37,7 +37,7 @@ final class HostReader {
     }
     /// Counts the open popover's seconds: `blocked` reads it, so a reading that turns 60 s old
     /// disables the actions it shows without waiting for another change.
-    private var tick = 0
+    private(set) var tick = 0
 
     init(feed: Feed) { self.feed = feed }
 

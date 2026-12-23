@@ -76,6 +76,10 @@ final class Rig: Sendable {
 
 private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled"#
 
+@MainActor private func detail(_ store: Store) -> PopoverModel.Live? {
+    if case .live(let l) = store.popover(host: "test-host").body { l } else { nil }
+}
+
 @MainActor @Suite(.timeLimit(.minutes(1))) struct HostReaderTests {
     // The `ssh` options, then `--`, then the host and the remote string. Mutation: drop
     // `BatchMode=yes` from `sshOptions`; the logged arguments differ and the fake refuses, red.
@@ -138,8 +142,8 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
         #expect(store.hostReader.machines.keys.sorted() == ["build-host"] && store.miniatures.map(\.mini.name) == ["This Mac", "build-host"])
     }
 
-    // Mutation: keep reading once the popover closes (skip `setOpen(false)` in `setVisible`); a
-    // read 30 s later lands, red.
+    // Mutation: keep reading once the popover closes (skip `setOpen(false)` in `setVisible`); the
+    // reads go on, red at the time limit.
     @Test func readsStopWhenThePopoverCloses() async throws {
         let rig = try Rig()
         let store = rig.store()
@@ -147,9 +151,12 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
         await waitFor("the first read") { store.hostReader.machines["test-host"]?.state.document != nil }
         rig.advance(31)
         await waitFor("the read 30 s later") { rig.sshCalls.count == 2 }
+        let loop = store.hostReader.loop
         store.setVisible(.popover, false)
         rig.advance(31)
-        try await Task.sleep(for: .milliseconds(1500))
+        var ended = false
+        Task { await loop?.value; ended = true }
+        await waitFor("the reads' end") { ended }
         #expect(rig.sshCalls.count == 2)
     }
 
@@ -163,7 +170,8 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
         let ps = { rig.sshCalls.filter { $0.last == RemoteProcesses.command }.count }
         store.setVisible(.popover, true)
         await waitFor("the first read") { store.hostReader.machines["test-host"]?.state.document != nil }
-        try await Task.sleep(for: .milliseconds(1200))
+        let tick = store.hostReader.tick
+        await waitFor("two more rounds") { store.hostReader.tick > tick + 1 }
         #expect(ps() == 0)
         store.shownHost = "test-host"
         await waitFor("its outside") { store.hostReader.machines["test-host"]?.outside != nil }
@@ -193,6 +201,8 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
         rig.advance(61)
         await waitFor("the failed read") { outside()?.failure != nil }
         #expect(outside()?.failure == "ps on test-host could not be read" && outside()?.list == nil)
+        // The bar's outside part opens the block, which says why. Mutation: only with a list; red.
+        #expect(detail(store)?.memory.outsideList == true)
         rig.ps("junk")
         rig.advance(61)
         await waitFor("the unexpected answer") { outside()?.failure?.contains("not a user id") == true }
@@ -230,10 +240,6 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
         let store = rig.store()
         await store.hostReader.readAll()
         return (store, store.document(on: "test-host")!)
-    }
-
-    private func detail(_ store: Store) -> PopoverModel.Live? {
-        if case .live(let l) = store.popover(host: "test-host").body { l } else { nil }
     }
 
     // Through the confirmation naming the host, one `ssh` call whose remote string is the PATH

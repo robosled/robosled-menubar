@@ -24,6 +24,14 @@ All notable changes to this project are recorded here. The format follows
 - VoiceOver reads the reserve slider's percent and size.
 - A running job with two marks, such as "next to stop" and "stopped once", keeps its name and its
   whole Stop button: the marks go on a line below the name.
+- The Docker block reads Docker only while the popover is open, not for the timeline, and no longer
+  draws an old reading as current after the Mac's clock was set back.
+- The Docker block names "Apple Virtualization framework" as Docker's settings do, and no longer says
+  that the VM's process was not found when robosled found two.
+- The outside list offers Force Quit once to the keyboard and VoiceOver, not twice.
+- On another machine, another user's copy of an app is not counted in your app's row, and the bar
+  opens the outside block also when its reading failed, to say why.
+- Settings shows "local build" for an app built without a version.
 - A job's row no longer grows when the pointer shows its Stop or Cancel, which moved the rows below.
 - Update no longer reopens the app when the one on disk is not newer, and links to the release page
   for a robosled put under Homebrew's folder by hand.

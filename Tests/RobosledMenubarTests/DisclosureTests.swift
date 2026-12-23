@@ -144,6 +144,20 @@ import Testing
         #expect(Palette.minus(r(0, 10), [r(0, 10)]).isEmpty)
     }
 
+    // Overlapping and touching waits are one span, so that a wait's pieces and the reasons between
+    // them are neighbours, which `parted` parts. Mutation: leave overlapping waits apart; red.
+    // Mutation: end a span with the last wait to start; the long first one is cut short, red.
+    @Test func overlappingWaitsAreOneSpan() {
+        let spans = TimelineModel.merged([(50, 60), (0, 30), (10, 20), (30, 40), (55, 70)])
+        #expect(spans.map(\.fromNS) == [0, 50] && spans.map(\.toNS) == [40, 70])
+    }
+
+    // The bar's part under the pointer. Mutation: compare with `<=`; the edge is the left part's, red.
+    @Test func thePartUnderThePointer() {
+        let bar = [0.25, 0, 0.25, 0.5].map { MemoryModel.Segment(kind: .used, fraction: $0) }
+        #expect([0, 0.2, 0.25, 0.4, 0.5, 0.99].map { MemorySection.index(at: $0, bar) } == [0, 0, 2, 2, 3, 3] && MemorySection.index(at: 1, bar) == nil)
+    }
+
     // A closed block is one part of the bar in its own colour, named as its legend item; open, its
     // zones, the VM's rest among them in a kind of its own. Mutation: never merge; red. Mutation:
     // merge Docker's zones into outside's; red. Mutation: leave compressed memory apart; red.

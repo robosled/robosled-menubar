@@ -85,7 +85,7 @@ package struct DockerModel: Equatable, Sendable {
                        Part(kind: .mayTake, mib: rest, text: "may still take \(g(rest))")]
                     .filter { $0.kind == .containers || $0.mib > 0 }
             case (let f?, nil): onMac = "On the Mac \(g(f))"
-            case (nil, let mem?): onMac = "A \(g(mem)) VM; its process was not found on the Mac"
+            case (nil, let mem?): onMac = "A \(g(mem)) VM; its process on the Mac could not be told"
             case (nil, nil): break
             }
             freeInVM = s.freeEstMiB.map { "\(g($0)) free in the VM" }
@@ -115,7 +115,7 @@ extension Words {
 
     /// The line while Docker Desktop's VM runs on another backend than Docker VMM.
     package static func dockerOn(_ backend: DockerBackend?) -> String? {
-        backend.flatMap { $0 == .vmm ? nil : "Docker Desktop runs on \($0.name), not Docker VMM" }
+        backend.flatMap { $0 == .vmm ? nil : "Docker's VM runs on \($0.name), not Docker VMM" }
     }
 
     /// Why and how to switch to Docker VMM, as Docker's documentation words the setting; nil on Docker VMM or unknown.

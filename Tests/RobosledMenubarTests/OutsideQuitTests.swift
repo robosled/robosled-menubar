@@ -33,7 +33,8 @@ private final class Reads: Sendable {
 @MainActor @Suite(.timeLimit(.minutes(1))) struct OutsideQuitTests {
     // A row's Quit, shown on hover, is also its keyboard and accessibility action; Force Quit when
     // offered; nothing while quitting, on another machine, or for a row that runs jobs.
-    // Mutation: offer Quit to a row that runs jobs; red. Mutation: offer it on another machine; red.
+    // Mutation: let a row that runs jobs quit (`quits` in `Outside.swift`); red. Mutation: offer it on
+    // another machine; red.
     @Test func theRowsActionIsWhatItOffers() async throws {
         let (fake, app) = (FakeRobosled(), App())
         let me = getuid()

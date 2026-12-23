@@ -42,7 +42,9 @@ package struct RemoteProcesses: ProcessTable {
             let path = String(String.UnicodeScalarView(rest.drop { $0 == " " }.unicodeScalars.prefix(4 * Self.maxName)))
             guard !path.isEmpty else { continue }
             let bundle = Self.bundle(path)
+            // By user too: another user's copy of the app is not the person's, as coalitions tell here.
             let coalition = bundle.map { b in
+                let b = "\(u) \(b)"
                 if let id = ids[b] { return id }
                 ids[b] = UInt64(ids.count + 1)
                 return UInt64(ids.count)

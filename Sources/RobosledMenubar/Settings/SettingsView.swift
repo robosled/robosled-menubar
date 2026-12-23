@@ -36,7 +36,7 @@ struct SettingsView: View {
 private struct AppSection: View {
     var body: some View {
         Section("robosled-menubar") {
-            LabeledContent("Version", value: AppDelegate.version ?? "development build")
+            LabeledContent("Version", value: AppDelegate.version.map { $0 == "0.0.0" ? "local build" : $0 } ?? "development build")
         }
     }
 }

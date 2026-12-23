@@ -137,7 +137,7 @@ struct MemorySection: View {
     }
 
     /// The place of the part at this fraction of the bar's width.
-    private static func index(at x: Double, _ segments: [MemoryModel.Segment]) -> Int? {
+    nonisolated static func index(at x: Double, _ segments: [MemoryModel.Segment]) -> Int? {
         var end = 0.0
         return segments.firstIndex { s in
             end += s.fraction
