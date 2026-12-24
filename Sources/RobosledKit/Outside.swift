@@ -69,6 +69,7 @@ package protocol RunningApp: AnyObject {
 /// The virtual machine manager Docker Desktop runs its VM on, told by the VM's program in a coalition
 /// of Docker's. robosled reads Docker's VM only on Docker VMM.
 package enum DockerBackend: Sendable, Equatable {
+    /// `qemu`: Docker Desktop before 4.44, which removed it.
     case vmm, appleVirtualization, qemu
 
     package var name: String {

@@ -43,7 +43,7 @@ figure Activity Monitor's Compressed Memory column shows. That figure includes w
 swap, as macOS does not say per app what is in RAM and what is on disk; swap itself is a line
 under the bar.
 
-Docker's VM comes from `robosled status --docker`, which in robosled 0.15 and later reads it on
+Docker's VM comes from `robosled status --docker`, which reads it on
 Docker Desktop's Docker VMM backend only. From menu bar app 0.4.1, when the process table shows
 Docker Desktop's VM on another backend, Apple Virtualization or QEMU, the Docker block says so. The app tells
 the backend by the VM's program among the processes in Docker Desktop's resource coalitions, as
@@ -68,7 +68,7 @@ commands, and the same on another machine. Withdrawing, stopping and quitting al
 Settings has one slider, **Keep free for you**: the share of this Mac's memory, 0–100 % and 0 by
 default, that robosled leaves to you, written with `robosled memory <N>%`. Under it, what
 everything outside robosled uses now and how much that leaves. Raising it stops no running job;
-new ones wait. The popover shows it as **Custom reserve**. A robosled before 0.17 shows neither.
+new ones wait. The popover shows it as **Custom reserve**.
 
 The app never writes into robosled's state directory. Its one network connection of its own is the
 update check below; otherwise it runs the `robosled` binary it found, for other machines
@@ -87,15 +87,14 @@ gives no compressed or swapped memory. Each host needs:
 
 - key login without a prompt: `BatchMode` never asks for a password or accepts an unknown host
   key, so log in once with `ssh <host>` in Terminal first;
-- robosled 0.14 or later on its `PATH`, or in `/opt/homebrew/bin` or `~/.local/bin` there; an
-  older one is read, and says "update it" to an action it does not know.
+- robosled on its `PATH`, or in `/opt/homebrew/bin` or `~/.local/bin` there; an older one is read, and
+  says "update it" to an action it does not know.
 
 ## Requirements
 
 - macOS 26 or later, on Apple silicon.
 - robosled 0.8.0 or later. With an older robosled the app says so and shows what that release's
-  `status --json` gives. Setting a running job's reserve and stopping a job need robosled 0.14:
-  an older one refuses them, and the app says "update it".
+  `status --json` gives.
 
 The app finds `robosled` in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and then on its
 own `PATH`. In Settings it can be pointed at another binary, and, for development, at another state
@@ -111,7 +110,7 @@ by default, offered once the app runs from `/Applications`.
   over `ssh` (see [Other machines](#other-machines)).
 - Memory only. It shows no CPU, network, disk, battery or temperature readings; the one CPU fact
   is robosled's own, a job marked idle once it has used next to no CPU for 30 minutes.
-- With robosled 0.15 or later, Docker's VM is read only on Docker Desktop's Docker VMM backend: on
+- Docker's VM is read only on Docker Desktop's Docker VMM backend: on
   Apple Virtualization or QEMU the Docker block gives what the VM has in RAM and compressed, without
   the VM's own size or its containers. OrbStack and Colima are not read.
 - What an app has in RAM is an estimate: memory that its processes share can count in more than one of
@@ -272,14 +271,14 @@ command needed before is free, and this app shows what runs, what waits and why.
 ### How much memory is Docker Desktop's VM using on my Mac?
 
 On Docker Desktop's Docker VMM backend, the Docker block shows how much of the VM is on the Mac and
-the VM's size, read by robosled 0.15 or later. On Apple Virtualization or QEMU it shows how much of the
+the VM's size, as robosled reads them. On Apple Virtualization or QEMU it shows how much of the
 VM is in RAM and how much compressed, without its containers.
 The app never changes Docker's settings.
 
 ### Can I watch other Macs or Linux machines?
 
 Yes, over `ssh`. List the host names in Settings, Machines; each needs key login without a prompt
-and robosled on it. With robosled 0.14 or later there every action works; an older one is still
+and robosled on it. An older robosled there is still
 read, and says "update it" to an action it does not know. See [Other machines](#other-machines).
 
 ### Can I stop, reorder or start jobs from the menu bar?

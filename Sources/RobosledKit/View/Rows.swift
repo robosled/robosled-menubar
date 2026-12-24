@@ -120,10 +120,3 @@ package enum QuietLine {
         holds.isEmpty ? nil : Formatting.list(holds.map { LabelSplit.named($0.label) })
     }
 }
-
-/// The waiting count of a machine's line in Machines: its waiting and stalled tickets.
-package enum WaitingCount {
-    package static func of(_ tickets: [StatusDocument.Ticket]) -> Int {
-        tickets.filter { $0.state == "waiting" || $0.state == "stalled" }.count
-    }
-}

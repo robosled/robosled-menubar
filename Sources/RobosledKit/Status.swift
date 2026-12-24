@@ -70,6 +70,8 @@ package struct StatusDocument: Decodable, Sendable, Equatable {
         /// robosled uses; nil from a robosled older than `robosled memory <pct>%`.
         package let reservePct: Int64?
         package let outsideMiB: Int64?
+        /// What macOS can hand out now, the headroom within the machine: the rest is in use.
+        var availableMiB: Int64? { headroomMiB.map { min(max(0, $0), machineMiB ?? .max) } }
 
         enum CodingKeys: String, CodingKey {
             case reservedMiB = "reserved_mib"

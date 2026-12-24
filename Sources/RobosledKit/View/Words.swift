@@ -11,8 +11,7 @@ package enum Words {
     /// still grow into: the machine's memory less the memory in use the header shows.
     package static func free(_ mem: StatusDocument.Mem) -> String {
         let room = "\(Formatting.size(mem.freeMiB)) \(freeForRobosled)"
-        guard let headroom = mem.headroomMiB else { return room }
-        return room + " of \(Formatting.size(min(max(0, headroom), mem.machineMiB ?? .max))) available"
+        return room + (mem.availableMiB.map { " of \(Formatting.size($0)) available" } ?? "")
     }
 
     /// The watchdog's level in words. An empty level is no sample in the last 6 s, which is idle

@@ -85,10 +85,9 @@ package struct MemoryBar: Sendable, Equatable {
 
     /// `dockerMiB`: the VM's footprint (`docker(_:)`), or nil to draw no Docker part.
     package init?(_ doc: StatusDocument, dockerMiB: Int64? = nil) {
-        guard let m = doc.mem, let machine = m.machineMiB, let headroom = m.headroomMiB,
+        guard let m = doc.mem, let machine = m.machineMiB, let headroom = m.headroomMiB, let free = m.availableMiB,
               let reserve = m.reserveMiB, let room = m.roomMiB
         else { return nil }
-        let free = min(max(0, headroom), machine)
         var left = machine - free
         let used = doc.holds.map { h in
             let f = min(h.footprintMiB, left)

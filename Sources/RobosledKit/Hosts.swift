@@ -62,6 +62,6 @@ package struct Miniature: Sendable, Equatable {
         self.bar = bar?.segments ?? []
         machineMiB = doc.mem?.machineMiB ?? 0
         let free = doc.mem.map { m in "\(Formatting.gib(m.freeMiB)) free" + (m.machineMiB.map { " of \(Formatting.size($0))" } ?? "") }
-        line = ["\(doc.holds.count) running", "\(WaitingCount.of(doc.tickets)) waiting", free, readAt.map(ago)].compactMap { $0 }.joined(separator: " · ")
+        line = ["\(doc.holds.count) running", "\(doc.tickets.count(where: \.live)) waiting", free, readAt.map(ago)].compactMap { $0 }.joined(separator: " · ")
     }
 }

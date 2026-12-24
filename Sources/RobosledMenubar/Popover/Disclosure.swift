@@ -21,23 +21,17 @@ struct Disclosures: Equatable {
 
     subscript(block: Block) -> Disclosure { block == .outside ? outside : docker }
 
-    /// A click on the bar's part or its legend item; true when it opened the block.
-    @discardableResult mutating func barClicked(_ block: Block) -> Bool {
-        toggle(block)
+    /// A click on the block's line, the bar's part or its legend item; true when it opened the block.
+    @discardableResult mutating func toggle(_ block: Block) -> Bool {
+        if block == .outside { outside.toggle() } else { docker.toggle() }
         return self[block].isOpen
     }
-
-    mutating func lineClicked(_ block: Block) { toggle(block) }
 
     mutating func popoverClosed() { self = Disclosures() }
 
     /// Read out with the line, the bar's part and the legend item.
     func hint(_ block: Block) -> String {
         (self[block].isOpen ? "Hides " : "Shows ") + (block == .outside ? "what outside robosled is made of" : "the Docker block")
-    }
-
-    private mutating func toggle(_ block: Block) {
-        if block == .outside { outside.toggle() } else { docker.toggle() }
     }
 
     /// A block, or the by-job list, opens and closes as a disclosure does: its content slides in
@@ -58,7 +52,7 @@ struct DisclosureLine<Label: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button { withAnimation(Disclosures.animation(reduceMotion: reduceMotion)) { disclosures.lineClicked(block) } } label: {
+        Button { withAnimation(Disclosures.animation(reduceMotion: reduceMotion)) { _ = disclosures.toggle(block) } } label: {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 label
                 Spacer(minLength: 8)
