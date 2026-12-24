@@ -122,6 +122,7 @@ private struct MachinesSettings: View {
             ForEach(store.hostNames, id: \.self) { host in
                 HStack {
                     Text(SafeText.display(host)).textSelection(.enabled)
+                    if let threads = store.document(on: host)?.threads { Text(threads).foregroundStyle(.secondary) }
                     Spacer()
                     Button("Remove") { store.hostNames.removeAll { $0 == host } }
                 }
