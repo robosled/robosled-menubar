@@ -141,8 +141,7 @@ extension Store {
         guard let doc else { return }
         if let pct = doc.mem?.reservePct.map({ Int($0) }) {
             reservePct = pct
-            // The first reading after a write is the answer to it, whatever it shows.
-            if reserveTaken { (reserveAsked, reserveTaken) = (nil, false) }
+            reserve.settle()
         }
         if moving?.sent == true || !doc.tickets.contains(where: { $0.id == moving?.id && $0.live }) { moving = nil }
         starting = starting.filter { id in

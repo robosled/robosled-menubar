@@ -376,7 +376,7 @@ extension Store {
             return s
         }
         (m.segments, m.byJob) = (m.segments.map(named), m.byJob.map(named))
-        if m.segments.contains(where: { $0.kind == .reserve && $0.fraction > 0 }) { m.legend.insert(.init(kind: .reserve, text: reserve, help: mem.reservePct.map { _ in CustomReserve.tip }), at: m.legend.firstIndex { $0.kind == .room } ?? m.legend.endIndex) }
+        if m.segments.contains(where: { $0.kind == .reserve && $0.fraction > 0 }) { m.legend.insert(.init(kind: .reserve, text: reserve, help: mem.reservePct.map { _ in CustomReserve.tip(on: remote?.host) }), at: m.legend.firstIndex { $0.kind == .room } ?? m.legend.endIndex) }
         // The compressor's item, after outside's: it is part of it.
         if let text = outside?.compressedLegend(outsideMiB: m.outsideMiB), let i = m.legend.firstIndex(where: { $0.kind == .outside }) {
             m.legend.insert(.init(kind: .compressed, text: text), at: i + 1)

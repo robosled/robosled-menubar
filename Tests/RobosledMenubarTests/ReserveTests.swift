@@ -4,7 +4,7 @@ import Testing
 @testable import RobosledMenubar
 
 /// A 48 GiB machine whose outside uses `outside` MiB, the reserve at `pct`.
-private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
+func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
     ["reserved_mib": 0, "free_mib": 0, "machine_mib": 49152, "reserve_mib": 49152 * pct / 100, "reserve_pct": pct,
      "headroom_mib": 49152 - outside, "room_mib": 0, "outside_mib": outside, "outside_pct": outside * 100 / 49152]
 }
@@ -68,8 +68,8 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
 
     // † Let go at 30, back at 20 while 30 is written, then the reading of 30: the knob stays at 20
     // and 20 is written after. Mutation: skip a value the reading already has (the guard this
-    // replaced); 20 is never written and the knob goes to 30, red. Mutation: no `reserveWriting` guard
-    // in `askReserve`; a move starts a second write beside the first, red.
+    // replaced); 20 is never written and the knob goes to 30, red. Mutation: no `reserve.writing` guard
+    // in `ReserveWriter.ask`; a move starts a second write beside the first, red.
     @Test func aMoveDuringTheWriteIsWrittenAfterIt() async {
         let fake = FakeRobosled()
         fake.edit { $0["mem"] = mem(20) }
@@ -78,19 +78,19 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         fake.holdsWrites.withLock { $0 = true }
         store.askReserve(30)
         await waitFor { fake.calls.count == 1 }
-        let writing = store.reserveWrite
+        let writing = store.reserve.task
         store.askReserve(25)
         store.askReserve(20)
-        #expect(store.reserveWrite == writing && writing?.isCancelled == false)
+        #expect(store.reserve.task == writing && writing?.isCancelled == false)
         fake.edit { $0["mem"] = mem(30) }
         await store.readOnce()
-        #expect(store.reservePct == 30 && store.reserveAsked == 20)
+        #expect(store.reservePct == 30 && store.reserve.asked == 20)
         fake.holdsWrites.withLock { $0 = false }
-        await waitFor { !store.reserveWriting && fake.calls.count == 2 }
+        await waitFor { !store.reserve.writing && fake.calls.count == 2 }
         #expect(fake.calls == [["memory", "30%"], ["memory", "20%"]])
         fake.edit { $0["mem"] = mem(20) }
         await store.readOnce()
-        #expect(store.reserveAsked == nil && store.reservePct == 20)
+        #expect(store.reserve.asked == nil && store.reservePct == 20)
     }
 
     // Steps in a row, as the keyboard makes, are one write of the last. A refused write gives the
@@ -102,12 +102,12 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         let store = fake.store()
         await store.readOnce()
         (25...27).forEach(store.askReserve)
-        await waitFor { !store.reserveWriting && !fake.calls.isEmpty }
+        await waitFor { !store.reserve.writing && !fake.calls.isEmpty }
         #expect(fake.calls == [["memory", "27%"]])
         fake.answer("memory", 64, stderr: "robosled: usage")
         store.askReserve(40)
-        await waitFor { fake.calls.count == 2 && !store.reserveWriting }
-        #expect(store.reserveAsked == nil)
+        await waitFor { fake.calls.count == 2 && !store.reserve.writing }
+        #expect(store.reserve.asked == nil)
     }
 
     // Settings says why under the slider, until the next move. Mutation: say it in the popover alone; red.
@@ -115,14 +115,14 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         let fake = FakeRobosled()
         fake.edit { $0["mem"] = mem(20) }
         let store = fake.store()
-        store.reserveDelay = .zero
+        store.reserve.delay = .zero
         await store.readOnce()
         fake.answer("memory", 1, stderr: "robosled: the configuration cannot be written")
         store.askReserve(40)
-        await waitFor { fake.calls.count == 1 && !store.reserveWriting }
-        #expect(store.reserveFailure == "robosled: the configuration cannot be written" && store.live!.failure == store.reserveFailure)
+        await waitFor { fake.calls.count == 1 && !store.reserve.writing }
+        #expect(store.reserve.failure == "robosled: the configuration cannot be written" && store.live!.failure == store.reserve.failure)
         store.askReserve(41)
-        #expect(store.reserveFailure == nil)
+        #expect(store.reserve.failure == nil)
     }
 
     // † Moved to 40 while 30 is written and refused: 40 is written after it.
@@ -131,7 +131,7 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         let fake = FakeRobosled()
         fake.edit { $0["mem"] = mem(20) }
         let store = fake.store()
-        store.reserveDelay = .zero
+        store.reserve.delay = .zero
         await store.readOnce()
         fake.holdsWrites.withLock { $0 = true }
         fake.answer("memory", 64, stderr: "robosled: usage")
@@ -139,8 +139,8 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         await waitFor("the first write") { fake.calls.count == 1 }
         store.askReserve(40)
         fake.holdsWrites.withLock { $0 = false }
-        await waitFor("the second write") { fake.calls.count == 2 && !store.reserveWriting }
-        #expect(fake.calls == [["memory", "30%"], ["memory", "40%"]] && store.reserveAsked == nil)
+        await waitFor("the second write") { fake.calls.count == 2 && !store.reserve.writing }
+        #expect(fake.calls == [["memory", "30%"], ["memory", "40%"]] && store.reserve.asked == nil)
     }
 
     // A drag goes on when a write ends: what it passes is not written, only where it rests.
@@ -149,18 +149,18 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         let fake = FakeRobosled()
         fake.edit { $0["mem"] = mem(20) }
         let store = fake.store()
-        store.reserveDelay = .zero
+        store.reserve.delay = .zero
         await store.readOnce()
         fake.holdsWrites.withLock { $0 = true }
         store.askReserve(30)
         await waitFor("the first write") { fake.calls.count == 1 }
-        store.reserveDelay = .seconds(3600)
+        store.reserve.delay = .seconds(3600)
         store.askReserve(31)
         fake.holdsWrites.withLock { $0 = false }
-        await waitFor("its end") { !store.reserveWriting }
-        store.reserveDelay = .zero
+        await waitFor("its end") { !store.reserve.writing }
+        store.reserve.delay = .zero
         store.askReserve(32)
-        await waitFor("the last write") { fake.calls.count > 1 && !store.reserveWriting }
+        await waitFor("the last write") { fake.calls.count > 1 && !store.reserve.writing }
         #expect(fake.calls == [["memory", "30%"], ["memory", "32%"]])
     }
 
@@ -170,47 +170,46 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         let fake = FakeRobosled()
         fake.edit { $0["mem"] = mem(20) }
         let store = fake.store()
-        store.reserveDelay = .zero
+        store.reserve.delay = .zero
         await store.readOnce()
         store.askReserve(30)
-        await waitFor { fake.calls.count == 1 && !store.reserveWriting }
-        #expect(store.reserveAsked == 30)
+        await waitFor { fake.calls.count == 1 && !store.reserve.writing }
+        #expect(store.reserve.asked == 30)
         fake.edit { $0["mem"] = mem(40) }
         await store.readOnce()
-        #expect(store.reserveAsked == nil && store.reservePct == 40)
+        #expect(store.reserve.asked == nil && store.reservePct == 40)
     }
 
     // † A reading that lands between a move and its write leaves the move, after an earlier write too.
     // Mutation: let any reading clear the figure asked while no write runs; red. Mutation: keep
-    // `reserveTaken` at a move; the reading takes the move for the write before it, red.
+    // `reserve.taken` at a move; the reading takes the move for the write before it, red.
     @Test func aReadingBeforeTheWriteLeavesTheMove() async {
         let fake = FakeRobosled()
         fake.edit { $0["mem"] = mem(20) }
         let store = fake.store()
-        store.reserveDelay = .zero
+        store.reserve.delay = .zero
         await store.readOnce()
         store.askReserve(30)
-        await waitFor("the first write") { store.reserveTaken }
-        store.reserveDelay = .seconds(3600)
+        await waitFor("the first write") { store.reserve.taken }
+        store.reserve.delay = .seconds(3600)
         store.askReserve(40)
         await store.readOnce()
-        #expect(store.reserveAsked == 40 && fake.calls.count == 1)
-        store.reserveWrite?.cancel()
+        #expect(store.reserve.asked == 40 && fake.calls.count == 1)
+        store.reserve.task?.cancel()
     }
 
     // Another robosled is chosen while a write runs: a move made then does not wait for that write.
-    // Mutation: leave `reserveWriting` set in `restart()`; 40 is never written, red at the time limit.
-    // Mutation: let the old write's end pass the generation check; it ends the new write's turn, red.
+    // Mutation: keep the old writer in `restart()`; 40 is never written, red at the time limit.
     @Test func aMoveAfterARestartIsWritten() async {
         let fake = FakeRobosled()
         fake.edit { $0["mem"] = mem(20) }
         let store = fake.store()
-        store.reserveDelay = .zero
+        store.reserve.delay = .zero
         await store.readOnce()
         fake.holdsWrites.withLock { $0 = true }
         store.askReserve(30)
         await waitFor("the first write") { fake.calls.count == 1 }
-        let old = store.reserveWrite
+        let old = store.reserve.task
         store.choose(binary: nil)
         defer { store.stopPolling() }
         await waitFor("the new reading") { store.binary != nil }
@@ -220,9 +219,9 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         // The old write ends while the new one runs.
         fake.released.withLock { $0 = "30%" }
         await old?.value
-        #expect(store.reserveWriting && store.reserveAsked == 40)
+        #expect(store.reserve.writing && store.reserve.asked == 40)
         fake.holdsWrites.withLock { $0 = false }
-        await waitFor("its end") { !store.reserveWriting }
+        await waitFor("its end") { !store.reserve.writing }
     }
 
     // robosled's two parts are two legend items, each in its own colour, the reserved one under
@@ -294,5 +293,104 @@ private func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         fake.answer("memory", 64, stderr: "robosled: usage")
         #expect(await !store.setReservePercent(30))
         #expect(store.live!.failure != nil)
+    }
+}
+
+@MainActor @Suite(.timeLimit(.minutes(1))) struct RemoteReserveTests {
+    /// A store whose two hosts were read once, their reserve at 20 %, and the second one's slider.
+    private func read(_ rig: Rig) async throws -> (Store, ReserveWriter) {
+        try rig.edit { $0["mem"] = mem(20) }
+        let store = rig.store(hosts: ["build-host", "test-host"])
+        await store.hostReader.readAll()
+        return (store, try #require(store.hostReader.machines["test-host"]).reserve)
+    }
+
+    // Mutation: write to the first host; red. Mutation: do not settle in `read`; the knob stays at 27, red.
+    @Test func movesOnAHostAreOneWriteThere() async throws {
+        let rig = try Rig()
+        let (store, slider) = try await read(rig)
+        (25...27).forEach { store.hostReader.askReserve($0, on: "test-host") }
+        #expect(slider.asked == 27)
+        await waitFor("the write") { slider.taken }
+        #expect(rig.robosledCalls == ["memory 27%"])
+        #expect(rig.sshCalls.filter { $0.last?.contains("memory") == true }.map { $0[9] } == ["test-host"])
+        await store.hostReader.readAll()
+        #expect(slider.asked == nil)
+    }
+
+    // Said under that host's slider, once its reading is made again, and sent once. Mutation:
+    // do not call `then` after a note; the knob stays at 40 with no reason, red.
+    @Test(arguments: [("", 1, "test-host: robosled: fake exit 1"), ("drop", 0, "No answer from test-host: the reserve change may have happened.")])
+    func aWriteNotTakenGivesTheKnobBack(mode: String, code: Int32, why: String) async throws {
+        let rig = try Rig()
+        let (store, slider) = try await read(rig)
+        rig.exit(code)
+        rig.mode(mode)
+        slider.delay = .zero
+        store.hostReader.askReserve(40, on: "test-host")
+        await waitFor("its end") { slider.failure != nil || slider.taken }
+        #expect(slider.failure == why && slider.asked == nil && rig.robosledCalls == ["memory 40%"])
+    }
+
+    // † Mutation: do not end the writer in `set(hosts:)`; it writes to the host added again, red.
+    @Test func aHostRemovedBeforeTheWriteGetsNone() async throws {
+        let rig = try Rig()
+        let (store, slider) = try await read(rig)
+        slider.delay = .zero
+        store.hostReader.askReserve(40, on: "test-host")
+        store.hostNames = ["build-host"]
+        store.hostNames = ["build-host", "test-host"]
+        await slider.task?.value
+        #expect(slider.task != nil && slider.failure == nil && rig.robosledCalls.isEmpty)
+    }
+
+    // Settings alone reads the hosts, never their outside. Mutation: tie the loop to the popover;
+    // no read follows, red at the time limit. Mutation: read the outside whatever is visible; red.
+    @Test func settingsReadsTheHostsToo() async throws {
+        let rig = try Rig()
+        let store = rig.store()
+        let outside = { store.hostReader.machines["test-host"]?.outside }
+        store.shownHost = "test-host"
+        store.setVisible(.popover, true)
+        store.setVisible(.settings, true)
+        await waitFor("both reads") { outside() != nil }
+        store.setVisible(.popover, false)
+        let (calls, tick) = (rig.sshCalls.count, store.hostReader.tick)
+        rig.advance(61)
+        await waitFor("the read under Settings") { rig.sshCalls.count > calls && store.hostReader.tick > tick + 1 }
+        #expect(outside() == nil && rig.sshCalls.filter { $0.last == RemoteProcesses.command }.count == 1)
+        store.setVisible(.settings, false)
+        #expect(store.hostReader.loop == nil)
+    }
+
+    // Mutation: take a missing percent as 0 (`?? 0`); an older robosled gets a slider, red.
+    @Test func whyAHostHasNoSlider() async throws {
+        let rig = try Rig()
+        let store = rig.store()
+        let why = { store.reserveMissing(on: "test-host") }
+        #expect(why() == "not read yet")
+        await store.hostReader.readAll()
+        #expect(why() == "robosled there cannot set a reserve: update it")
+        try rig.edit { $0["mem"] = NSNull() }
+        await store.hostReader.readAll()
+        #expect(why() == "Memory could not be read")
+        try rig.edit { $0["mem"] = mem(20) }
+        await store.hostReader.readAll()
+        rig.advance(61)
+        #expect(why() == nil && store.hostReader.blocked("test-host") == "data from 1 min ago")
+        rig.mode("connect")
+        await store.hostReader.readAll()
+        #expect(why() == "unreachable · tried 0 s ago")
+    }
+
+    // Mutation: say "this Mac" whatever the place; red. Mutation: give a host this Mac's tip; red.
+    @Test func theWordsNameTheHost() async throws {
+        let (store, _) = try await read(Rig())
+        let read = store.document(on: "test-host")?.mem
+        #expect(CustomReserve.hint(read, pct: 60, on: "test-host")?.limit == " At 60 % nothing new starts on test-host until that use drops.")
+        #expect(CustomReserve.hint(read, pct: 20, on: "test-host")?.limit == " A reserve above 40 % means nothing starts on test-host until that use drops.")
+        #expect(CustomReserve.value(20, machineMiB: 49152, total: true) == "20 % · 9.6 GiB of 48 GiB")
+        guard case .live(let live) = store.popover(host: "test-host").body else { Issue.record("no reading"); return }
+        #expect(live.memory.legend.first { $0.kind == .reserve }?.help == "Kept free on test-host, never used by robosled. Set it in Settings › Machines.")
     }
 }

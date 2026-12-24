@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Keep free, a slider under each host in Settings, Machines: sets that machine's reserve with
+  `robosled memory <N>%` over `ssh`. The hosts are now read while Settings is visible too, and
+  the custom reserve's tip on another machine names that machine's slider, not this Mac's.
+
 ## v0.4.3 (2026-12-24)
 
 ### Added

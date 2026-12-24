@@ -142,7 +142,7 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
         #expect(store.hostReader.machines.keys.sorted() == ["build-host"] && store.miniatures.map(\.mini.name) == ["This Mac", "build-host"])
     }
 
-    // Mutation: keep reading once the popover closes (skip `setOpen(false)` in `setVisible`); the
+    // Mutation: keep reading once the popover closes (skip `hostReader.setVisible`); the
     // reads go on, red at the time limit.
     @Test func readsStopWhenThePopoverCloses() async throws {
         let rig = try Rig()
@@ -163,7 +163,7 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
     // Only the machine shown gets `ps`, at once and then every 60 s, not with every 30 s read.
     // Mutation: read the outside of every host each loop; one before any is shown, red.
     // Mutation: read it with every status read (30 s); a second ps at 31 s, red.
-    // Mutation: keep the list once the popover closes (no `dropOutside` in `setOpen`); red.
+    // Mutation: keep the list once the popover closes (no `dropOutside` in `setVisible`); red.
     @Test func theShownMachinesOutsideIsReadEveryMinute() async throws {
         let rig = try Rig()
         let store = rig.store()
@@ -363,8 +363,8 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
         let rig = try Rig()
         let (store, _) = await read(rig)
         store.hostReader.machines["test-host"]?.due = .distantFuture // no read to change it instead
-        store.hostReader.setOpen(true)
-        defer { store.hostReader.setOpen(false) }
+        store.hostReader.setVisible(.popover, true)
+        defer { store.hostReader.setVisible(.popover, false) }
         rig.advance(61)
         let heard = Heard()
         withObservationTracking { _ = store.hostReader.blocked("test-host") } onChange: { heard.it.withLock { $0 = true } }

@@ -32,7 +32,8 @@ extension Present {
         /// The Docker block open.
         var dockerOpen = false
         /// Machines in Settings: over `ssh`, test-host is unreachable, lab-host asks for a key,
-        /// any other answers with this variant's document.
+        /// old-host answers with the fixture's own,
+        /// which has no reserve percent, any other with this variant's document.
         var hosts: [String] = []
         /// The visible height of the screen the popover is capped by; the window's own screen's by default.
         var screenHeight: CGFloat?
@@ -192,6 +193,7 @@ extension Present {
         }),
         // Idle, with this Mac's 48 GiB and 38.6 GiB outside robosled: the reserve at 0, 25 and 60 %.
         reserve(0), reserve(25), reserve(60),
+        .init(name: "reserve-hosts", fixture: "idle", change: reserve(25).change, hosts: ["build-host", "old-host", "test-host"]),
     ]
 
     /// A 48 GiB Mac with nothing running, as one read: 38.6 GiB used outside robosled, the reserve at `pct`.
@@ -200,7 +202,7 @@ extension Present {
         return .init(name: "reserve-\(pct)", fixture: "idle", change: { $0["mem"] = [
             "reserved_mib": 0, "free_mib": max(0, headroom - kept), "machine_mib": machine, "reserve_mib": kept, "reserve_pct": pct,
             "headroom_mib": headroom, "room_mib": headroom - kept, "outside_mib": machine - headroom, "outside_pct": (machine - headroom) * 100 / machine,
-        ] }, seed: { if pct == 60 { $0.reserveFailure = "robosled did not answer in time; it may have acted" } })
+        ] }, seed: { if pct == 60 { $0.reserve.failure = "robosled did not answer in time; it may have acted" } })
     }
 
     /// The confirmations and a refusal, over the queue fixture. An alert draws only while it runs
