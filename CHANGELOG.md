@@ -4,12 +4,14 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.4.3 (2026-12-24)
 
 ### Added
 
 - Stop, beside "Updating … with Homebrew…", interrupts a `brew upgrade` that hangs, once confirmed, and
-  Update can be pressed again. Until now only quitting the app gave Update back.
+  Update can be pressed again. Until now only quitting the app gave Update back. An upgrade that
+  finishes all the same is reported as an update, and the app says so when the menu bar's own update
+  was left out.
 
 ### Fixed
 
@@ -18,6 +20,8 @@ All notable changes to this project are recorded here. The format follows
 - The question before quitting Docker Desktop says that a robosled job may be using it also when no
   running job is marked as container work.
 - "enough alone" in the outside list now reads "may be enough": an app's memory in RAM is an estimate.
+- A machine's line counts a queued job in a state the app does not know as waiting, as the menu bar
+  icon does.
 
 ## v0.4.2 (2026-12-23)
 
