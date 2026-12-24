@@ -125,7 +125,7 @@ struct HostReserve: View {
             Text(why).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         } else if let m = store.hostReader.machines[host], let mem = m.state.document?.mem, let read = mem.reservePct {
             let (pct, off, name) = (m.reserve.asked ?? Int(read), m.reserve.writing ? nil : blocked, SafeText.display(host))
-            ReserveRows(label: "Keep free", pct: pct, value: CustomReserve.value(pct, machineMiB: mem.machineMiB, total: true), failure: m.reserve.failure,
+            ReserveRows(label: "Keep free", spoken: "Keep free on \(name)", pct: pct, value: CustomReserve.value(pct, machineMiB: mem.machineMiB, total: true), failure: m.reserve.failure,
                         lead: off, hint: off == nil ? CustomReserve.hint(mem, pct: pct, on: name) : nil) { store.hostReader.askReserve($0, on: host) }
                 .disabled(off != nil)
         }
@@ -134,12 +134,15 @@ struct HostReserve: View {
 
 /// The value, one slider, 0–100 %, why the last write did not take, and what the reserve means now.
 private struct ReserveRows: View {
-    let label: String, pct: Int, value: String, failure: String?, lead: String?, hint: CustomReserve.Hint?
+    let label: String
+    /// The slider's name for VoiceOver, where the label does not say which machine it sets.
+    var spoken: String?
+    let pct: Int, value: String, failure: String?, lead: String?, hint: CustomReserve.Hint?
     let move: (Int) -> Void
 
     var body: some View {
         LabeledContent(label) { Text(value).monospacedDigit() }
-        Slider(value: Binding(get: { Double(pct) }, set: { move(Int($0.rounded())) }), in: 0...100) { Text(label) }
+        Slider(value: Binding(get: { Double(pct) }, set: { move(Int($0.rounded())) }), in: 0...100) { Text(spoken ?? label) }
             .labelsHidden()
             .accessibilityValue(value)
         if let failure { Label(failure, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
