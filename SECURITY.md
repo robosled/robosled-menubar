@@ -38,9 +38,9 @@ is the tap's formula or cask, whose sha256 Homebrew checks; the API cannot move 
 
 Its actions are robosled's own commands, run with their arguments as an array, and, here, stopping
 a running command with a `SIGTERM` after a confirmation. On another machine each is one `ssh` call
-whose remote string is built only from fixed words, ids that match robosled's id grammar and sizes
-the app formats; no label or other text from a status document reaches it. The host is the
-person's setting and goes after `--`, so `ssh` never reads it as an option.
+whose remote string is built only from fixed words, ids that match robosled's id grammar, and
+sizes and a percent the app formats; no label or other text from a status document reaches it. The
+host is the person's setting and goes after `--`, so `ssh` never reads it as an option.
 
 ## The stop control
 

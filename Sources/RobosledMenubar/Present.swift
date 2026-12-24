@@ -61,6 +61,7 @@ enum Present {
                 let over = variants.first { "settings:\($0.name)" == name }
                 if settings[name] != nil || over != nil {
                     let store = Store(feed: feed(over ?? variants.first { $0.name == "queue" }!, fixtures: fixtures, live: false))
+                    store.hostNames = over?.hosts ?? []
                     await store.readOnce()
                     over?.seed?(store)
                     show(SettingsView(store: store, loginItem: (settings[name] ?? nil).map { LoginItem(showing: $0) } ?? LoginItem()), kind: "settings", name: name, at: i)
@@ -281,6 +282,7 @@ enum Present {
                 let host = args.dropLast().last ?? ""
                 if host == "test-host" { return RunResult(exitCode: 255, stderr: Data("ssh: connect to host test-host port 22: Connection refused\n".utf8)) }
                 if host == "lab-host" { return RunResult(exitCode: 255, stderr: Data("lab-host: Permission denied (publickey,password).\n".utf8)) }
+                if host == "old-host" { return RunResult(exitCode: 0, stdout: original) }
                 if args.last == RemoteProcesses.command { return RunResult(exitCode: 0, stdout: Data(remotePS.utf8)) }
                 return args.last?.hasSuffix(" status --json") == true ? status : RunResult(exitCode: 0)
             default: return RunResult(exitCode: 64)

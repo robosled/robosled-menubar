@@ -2,8 +2,9 @@ import AppKit
 import RobosledKit
 import Observation
 
-/// The places that show the live view; while any is visible the view is at most 2 s behind.
-enum Surface: Hashable { case popover, timeline }
+/// The places that show the live view; while any but Settings, which only has the hosts read, is
+/// visible the view is at most 2 s behind.
+enum Surface: Hashable { case popover, timeline, settings }
 
 /// The one store the views lay out. `RobosledKit` decides; this only keeps what it says.
 @MainActor @Observable
@@ -42,16 +43,8 @@ final class Store {
     /// The share of this Mac kept free for the person, from the last reading that gave it; kept
     /// while a reading has no `mem`, nil from a robosled older than `robosled memory <pct>%`.
     var reservePct: Int?
-    /// What the slider asks for, shown in place of the reading's figure until the reading after
-    /// its write, or until the write is refused (`reserveFailure` says why, until the next move).
-    var reserveAsked: Int?
-    var reserveFailure: String?
-    /// A write is in flight; the value asked was written, and no reading came since.
-    var reserveWriting = false
-    @ObservationIgnored var reserveTaken = false
-    @ObservationIgnored var reserveWrite: Task<Void, Never>?
-    /// How long the slider rests before its value is written.
-    @ObservationIgnored var reserveDelay: Duration = .milliseconds(400)
+    /// This Mac's slider in Settings.
+    var reserve = ReserveWriter()
     /// Why the last action failed, said under the lists until `until`.
     var failure: (text: String, until: Date)?
     /// The outside list's last scan; `outsideUnread` when the process table could not be listed.
@@ -146,7 +139,8 @@ final class Store {
         (lastSample, holdLiveSince) = (nil, nil)
         // An action in flight finishes into nothing: what it left pending goes with it.
         (reserves, editing, moving, starting, drag, watchAsked) = ([:], nil, nil, [], nil, nil)
-        (reservePct, reserveAsked, reserveFailure, reserveTaken, reserveWriting, reserveWrite) = (nil, nil, nil, false, false, nil)
+        reserve.end()
+        (reservePct, reserve) = (nil, ReserveWriter())
         transitions.restarted()
         start()
     }
@@ -184,6 +178,8 @@ final class Store {
     }
 
     func setVisible(_ surface: Surface, _ on: Bool) {
+        if surface != .timeline { hostReader.setVisible(surface, on) }
+        if surface == .settings { return }
         if on { visible.insert(surface) } else { visible.remove(surface) }
         #if DEBUG
         Present.log("visible \(surface) \(on)")
@@ -191,7 +187,7 @@ final class Store {
         let interval = StatusSource.interval(visible: !visible.isEmpty)
         if on { refreshReport() }
         if on, surface == .popover { checkHolds() }
-        if surface == .popover { hostReader.setOpen(on); scanWhileOpen(on) }
+        if surface == .popover { scanWhileOpen(on) }
         guard let source else { return }
         Task {
             await source.setInterval(interval)

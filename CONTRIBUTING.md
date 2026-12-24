@@ -118,7 +118,8 @@ The variants:
   bar; `bar-pressed`, the free part's legend item held down; `palette`, three jobs with the outside
   and Docker blocks open, every colour of the bar; `reserve-0`, `reserve-25` and `reserve-60`, an
   idle 48 GiB Mac with 38.6 GiB outside robosled and the custom reserve at 0, 25 and 60 %,
-  `settings:reserve-60` with a write that got no answer said in Settings.
+  `settings:reserve-60` with a write that got no answer said in Settings; `settings:reserve-hosts`, a
+  host with a reserve, one whose robosled cannot set it and one unreachable.
 - **Docker**, over `docker-ok.json` beside a container job: closed, `docker`, and open,
   `docker-open`, the bar's Docker part in its containers' zones, muted, then sharp; open, with twelve
   containers, `docker-many`, with another engine, `docker-other-engine`, with no Docker Desktop

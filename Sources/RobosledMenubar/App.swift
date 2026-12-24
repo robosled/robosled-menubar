@@ -33,6 +33,7 @@ struct RobosledApp: App {
 
         Settings {
             SettingsView(store: delegate.store, loginItem: delegate.loginItem, updater: delegate.updater)
+                .background(WindowVisibility { delegate.store.setVisible(.settings, $0) })
         }
     }
 }

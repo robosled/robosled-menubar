@@ -69,18 +69,20 @@ private func run(_ argv: [String], via t: Transport, runner: Runner, local: Dura
 }
 
 /// The `ssh` arguments for `robosled <argv>` on `host`: the remote side is a shell string, so each
-/// element must match `^[A-Za-z0-9:-]+$`, and nil, before anything starts, when one does not.
+/// element must match `^[A-Za-z0-9:-]+$` or, a percent, `^[0-9]{1,3}%$`, where a shell reads `%` as
+/// itself; nil, before anything starts, when one does not.
 ///
 /// Adversary and anchor: the adversary is text from a status document (a label is any bytes any
 /// job chose) reaching a remote shell; the anchor is the app's own check of each argument against
 /// the id grammar, which no document moves. The host itself is the person's setting and `ssh`'s
-/// known hosts. `RobosledAction` builds every argument from a fixed word, a `RobosledID` or a
-/// size it formats; this check is the last one before the string is joined. The host goes after
+/// known hosts. `RobosledAction` builds every argument from a fixed word, a `RobosledID`, or a
+/// size or a percent it formats; this check is the last one before the string is joined. The host goes after
 /// `--`, which ends `ssh`'s options, so a host typed as an option is taken as a host name, and
 /// `ssh` itself refuses it; the app refuses no host.
 func sshArguments(host: String, argv: [String]) -> [String]? {
     let allowed = { (b: UInt8) in (48...57).contains(b) || (65...90).contains(b) || (97...122).contains(b) || b == 0x3A || b == 0x2D }
-    guard argv.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy(allowed) }) else { return nil }
+    let percent = { (s: String) in (2...4).contains(s.utf8.count) && s.utf8.last == 0x25 && s.utf8.dropLast().allSatisfy { (48...57).contains($0) } }
+    guard argv.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy(allowed) || percent($0) }) else { return nil }
     return sshOptions + ["--", host, ([remotePath] + argv).joined(separator: " ")]
 }
 

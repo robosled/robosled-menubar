@@ -86,12 +86,16 @@ private let idB = RobosledID("01794600000000000000-0000041010-000001")!
 
     // The last check before the remote string is joined. Mutation: drop it (`guard true`); every
     // bad element reaches `ssh`, red. Mutation: allow a space; `a b` passes, red.
+    // Mutation: allow `%` anywhere; `%25` passes, red. Mutation: drop the percent's form; no reserve is sent, red.
     @Test func anArgumentOutsideTheGrammarIsRefusedBeforeSsh() async {
-        for bad in ["x;y", "a b", "", "$(id)", "`id`", "é", "a\nb", "'", "\"", "a|b", "~"] {
+        for bad in ["x;y", "a b", "", "$(id)", "`id`", "é", "a\nb", "'", "\"", "a|b", "~", "%", "%25", "25%%", "2 5%", "a%", "1000%"] {
             #expect(sshArguments(host: "build-host", argv: ["trim", bad]) == nil, "\(bad)")
         }
         #expect(sshArguments(host: "build-host", argv: ["move", "\(idA)", "--before", "\(idB)"]) != nil)
         #expect(sshArguments(host: "build-host", argv: ["trim", "\(idA)", "--to", "6144M"]) != nil)
+        for pct in [0, 25, 100] {
+            #expect(sshArguments(host: "build-host", argv: RobosledAction.reserve(pct: pct).argv)?.last == remotePath + " memory \(pct)%")
+        }
     }
 
     // Each exit status and line, one row each. Mutation: 255 always unreachable; the row of a connection that

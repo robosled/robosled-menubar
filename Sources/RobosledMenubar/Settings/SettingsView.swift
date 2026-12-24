@@ -112,7 +112,7 @@ private struct StateDirSection: View {
     }
 }
 
-/// The `ssh` hosts shown under Machines, as typed: the app refuses none, and `ssh` reads each.
+/// The `ssh` hosts shown under Machines, each with its reserve, as typed: the app refuses none, and `ssh` reads each.
 private struct MachinesSettings: View {
     let store: Store
     @State private var adding = ""
@@ -125,6 +125,7 @@ private struct MachinesSettings: View {
                     Spacer()
                     Button("Remove") { store.hostNames.removeAll { $0 == host } }
                 }
+                HostReserve(store: store, host: host)
             }
             HStack {
                 TextField("Host", text: $adding, prompt: Text("an ssh host, such as build-host")).onSubmit(add)
@@ -132,6 +133,10 @@ private struct MachinesSettings: View {
             }
             Text("Each is read with ssh -o BatchMode=yes: log in once with ssh in Terminal so it needs no password.")
                 .font(.caption).foregroundStyle(.secondary)
+            if !store.hostNames.isEmpty {
+                Text("Keep free: robosled there leaves this share of the machine's memory alone and starts its commands only in the rest. It counts the memory of the system robosled runs in (in WSL2 Linux's, not Windows'), holds back only what your user there starts through robosled, and stops no running job.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         } header: {
             Text("Machines")
         }

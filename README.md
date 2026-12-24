@@ -78,12 +78,16 @@ of, which the app reads from this Mac's process table, and from `ps` on another 
 
 ## Other machines
 
-Settings, Machines, lists `ssh` host names, none by default. While the popover is open each is read
-at most every 30 s with `ssh -o BatchMode=yes -o ConnectTimeout=5 … <host> 'robosled status
---json'`, and a click on its line shows that machine with the same actions. While a machine is
-shown, what outside robosled is made of there is read once a minute with
+Settings, Machines, lists `ssh` host names, none by default. While the popover or Settings is
+visible each is read at most every 30 s with `ssh -o BatchMode=yes -o ConnectTimeout=5 … <host>
+'robosled status --json'`, and a click on its line shows that machine with the same actions. While a
+machine is shown, what outside robosled is made of there is read once a minute with
 `ssh … <host> 'id -u; ps ax -o pid=,ppid=,uid=,rss=,comm='`: what each app has in RAM, as `ps`
-gives no compressed or swapped memory. Each host needs:
+gives no compressed or swapped memory.
+
+Under each host in Settings, **Keep free** sets its reserve with `robosled memory <N>%` there. It
+counts the memory of the system robosled runs in (in WSL2 Linux's, not Windows'), holds back only
+what your user there starts through robosled, and stops no running job. Each host needs:
 
 - key login without a prompt: `BatchMode` never asks for a password or accepts an unknown host
   key, so log in once with `ssh <host>` in Terminal first;

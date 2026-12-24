@@ -12,9 +12,8 @@ extension RobosledAction {
         case .start: "Starting"
         case .watch: "Switching the watchdog"
         case .mark: "Marking"
-        case .trim, .trimTo: "Setting the reserve"
+        case .trim, .trimTo, .reserve: "Setting the reserve"
         case .stop: "Stopping"
-        case .reserve: "Setting the memory kept free for you"
         }
     }
 
@@ -27,7 +26,7 @@ extension RobosledAction {
         case .mark: "the mark"
         case .trim, .trimTo: "the reserve"
         case .stop: "the stop"
-        case .reserve: "the memory kept free for you"
+        case .reserve: "the reserve change"
         }
     }
 }
