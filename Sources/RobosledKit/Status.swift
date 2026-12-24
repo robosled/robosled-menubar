@@ -24,7 +24,7 @@ package struct StatusDocument: Decodable, Sendable, Equatable {
     package let head: String?
     /// Pending `robosled start` requests; none when absent.
     package let startRequests: [StartRequest]
-    /// "12 threads": the logical CPUs robosled has there; nil from one that does not give `cpus`.
+    /// "12 threads": the logical CPUs robosled has there; nil without a `cpus` that is a whole number.
     package let threads: String?
 
     /// The hold the watchdog's next stop round lists first; nil when it names none.
@@ -245,7 +245,7 @@ package struct StatusDocument: Decodable, Sendable, Equatable {
         cancelRequests = try c.decodeIfPresent([String].self, forKey: .cancelRequests) ?? []
         head = try c.decodeIfPresent(String.self, forKey: .head)
         startRequests = try c.decodeIfPresent([StartRequest].self, forKey: .startRequests) ?? []
-        threads = try c.decodeIfPresent(Int64.self, forKey: .cpus).flatMap { $0 < 1 ? nil : $0 == 1 ? "1 thread" : "\($0) threads" }
+        threads = (try? c.decodeIfPresent(Int64.self, forKey: .cpus)).flatMap { $0 < 1 ? nil : $0 == 1 ? "1 thread" : "\($0) threads" }
     }
 
     package static func decode(_ data: Data) throws -> StatusDocument { try JSONDecoder().decode(StatusDocument.self, from: data) }

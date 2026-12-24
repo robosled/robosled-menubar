@@ -103,8 +103,9 @@ private func check(_ change: [String: Any] = [:]) throws -> StatusDocument.Hold 
     }
 
     // Mutation: a placeholder without `cpus`; red. Mutation: take 0 as a count; red.
-    @Test(arguments: [(12, "12 threads · "), (1, "1 thread · "), (0, ""), (nil, "")] as [(Int?, String)])
-    func theMachinesThreads(cpus: Int?, threads: String) throws {
+    // Mutation: let a `cpus` that is no whole number fail the decoding (`try`); no document, red.
+    @Test(arguments: [(12, "12 threads · "), (1, "1 thread · "), (0, ""), (nil, ""), ("12", ""), (1.5, ""), (1e30, "")] as [((any Sendable)?, String)])
+    func theMachinesThreads(cpus: (any Sendable)?, threads: String) throws {
         let doc = try busy { $0["cpus"] = cpus }
         #expect(Miniature(name: "", document: doc, failure: nil, readAt: nil, triedAt: nil, now: Date()).line == "3 running · 3 waiting · \(threads)4.6 GiB free of 48 GiB")
     }
