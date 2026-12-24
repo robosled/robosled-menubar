@@ -141,7 +141,7 @@ extension Present {
             s.drag = (t[2].id, 1, false)
         }),
         .init(name: "quiet", fixture: "v2-busy", change: { edit(&$0, "holds") { $0["quiet"] = $0["label"] as? String != "check@web-app" } }),
-        .init(name: "machines", fixture: "v2-busy", hosts: ["build-host", "test-host", "lab-host"]),
+        .init(name: "machines", fixture: "v2-busy", change: { $0["cpus"] = 12 }, hosts: ["build-host", "test-host", "lab-host"]),
         // build-host's detail: a cancel in flight there, and a start that got no answer.
         .init(name: "remote-detail", fixture: "v2-busy", seed: { s in
             guard let t = s.document(on: "build-host")?.tickets, let a = RobosledID(t[0].id), let b = RobosledID(t[1].id) else { return }
@@ -199,7 +199,7 @@ extension Present {
     /// A 48 GiB Mac with nothing running, as one read: 38.6 GiB used outside robosled, the reserve at `pct`.
     private static func reserve(_ pct: Int64) -> Variant {
         let (machine, headroom, kept) = (Int64(49152), Int64(9619), 49152 * pct / 100)
-        return .init(name: "reserve-\(pct)", fixture: "idle", change: { $0["mem"] = [
+        return .init(name: "reserve-\(pct)", fixture: "idle", change: { $0["cpus"] = 12; $0["mem"] = [
             "reserved_mib": 0, "free_mib": max(0, headroom - kept), "machine_mib": machine, "reserve_mib": kept, "reserve_pct": pct,
             "headroom_mib": headroom, "room_mib": headroom - kept, "outside_mib": machine - headroom, "outside_pct": (machine - headroom) * 100 / machine,
         ] }, seed: { if pct == 60 { $0.reserve.failure = "robosled did not answer in time; it may have acted" } })

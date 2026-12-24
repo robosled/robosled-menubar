@@ -101,6 +101,13 @@ private func check(_ change: [String: Any] = [:]) throws -> StatusDocument.Hold 
         #expect(line(try busy()).hasPrefix("3 running · 3 waiting · "))
         #expect(line(try busy(tickets: [0: ["state": "dead", "position": 0], 1: ["state": "stalled"]])).hasPrefix("3 running · 2 waiting · "))
     }
+
+    // Mutation: a placeholder without `cpus`; red. Mutation: take 0 as a count; red.
+    @Test(arguments: [(12, "12 threads · "), (1, "1 thread · "), (0, ""), (nil, "")] as [(Int?, String)])
+    func theMachinesThreads(cpus: Int?, threads: String) throws {
+        let doc = try busy { $0["cpus"] = cpus }
+        #expect(Miniature(name: "", document: doc, failure: nil, readAt: nil, triedAt: nil, now: Date()).line == "3 running · 3 waiting · \(threads)4.6 GiB free of 48 GiB")
+    }
 }
 
 @Suite struct ReserveFieldTests {

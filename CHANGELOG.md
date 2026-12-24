@@ -11,6 +11,8 @@ All notable changes to this project are recorded here. The format follows
 - Keep free, a slider under each host in Settings, Machines: sets that machine's reserve with
   `robosled memory <N>%` over `ssh`. The hosts are now read while Settings is visible too, and
   the custom reserve's tip on another machine names that machine's slider, not this Mac's.
+- Machines: each line and each host in Settings says how many threads the machine has, from a robosled
+  whose `status --json` gives `cpus`.
 
 ## v0.4.3 (2026-12-24)
 
