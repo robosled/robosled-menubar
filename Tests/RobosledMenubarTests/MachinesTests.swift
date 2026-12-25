@@ -188,9 +188,32 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
         #expect(store.hostReader.machines["test-host"]?.outside == nil)
     }
 
-    // A failed ps, then one that prints no uid first, then a good one, then another machine shown.
-    // Mutation: keep the last list over a failed read; the list stays, red.
-    // Mutation: no word for a first line that is not a uid (nil for both failures); red.
+    // Jobs this Mac has never seen are told apart on their machine's page; a label known here has the
+    // same colour there, and this Mac's colours and the timeline's labels stay as they were.
+    // Mutation: colour the page by this Mac's labels alone; red. Mutation: let this Mac see the page's; red.
+    // Mutation: start afresh at each reading; "y" changes colour once "x" has ended, red.
+    // Mutation: colour the page only as it opens; "w", come later, is the first colour, red.
+    @Test func eachJobOfAnotherMachineHasAColour() async throws {
+        let rig = try Rig(), store = rig.store()
+        await store.ingest(.document(try StatusDocument.decode(Data(contentsOf: rig.dir.appending(path: "status.json"))), []))
+        let (known, here) = (store.labelColors.labels, store.color("api:test"))
+        let colours = { (labels: [String]) async throws -> [String: Int] in
+            try rig.edit { raw in
+                let hold = (raw["holds"] as! [[String: Any]])[0]
+                raw["holds"] = labels.map { hold.merging(["label": $0, "name": $0]) { $1 } }
+                raw["tickets"] = [Any]()
+            }
+            await store.hostReader.readAll()
+            return Dictionary(uniqueKeysWithValues: (detail(store)?.running ?? []).map { ($0.hold.label, $0.color % Palette.jobColors.count) })
+        }
+        store.shownHost = "test-host"
+        let first = try await colours(["x", "y", "api:test", "z"])
+        #expect(Set(first.values).count == 4 && first["api:test"] == here)
+        let second = try await colours(["y", "w"])
+        #expect(second["y"] == first["y"] && second["w"] != second["y"])
+        #expect(store.labelColors.labels == known)
+    }
+
     // A read held back while another machine is shown and this one again: it lands nowhere, though a
     // newer read of the same host gave its list. Mutation: no `guard !Task.isCancelled`; the late
     // answer's failure replaces the list, red.
@@ -216,6 +239,9 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
         #expect(outside()?.failure == nil && outside()?.list?.rows.map(\.name) == ["Probe"])
     }
 
+    // A failed ps, then one that prints no uid first, then a good one, then another machine shown.
+    // Mutation: keep the last list over a failed read; the list stays, red.
+    // Mutation: no word for a first line that is not a uid (nil for both failures); red.
     // Mutation: keep the list when another machine is shown (no `dropOutside` in `shown`); red.
     @Test func aFailedOutsideReadSaysWhyAndDropsTheList() async throws {
         let rig = try Rig()
