@@ -77,6 +77,17 @@ import Testing
         #expect(store.icon == .waiting(running: 0, waiting: 1))
     }
 
+    // Beside three waiting jobs, one run elsewhere and one that looks for a machine: the icon, the
+    // Waiting heading's rows and This Mac under Machines count four.
+    // Mutation: leave the one that asks out of the count, or put the one elsewhere in; red.
+    @Test func everyPlaceCountsTheSameWaiting() async throws {
+        let (_, store) = await store([[:], ["asking": true]])
+        store.hostNames = ["test-host"] // Machines has rows beside another one only
+        let live = try #require(store.live)
+        #expect(store.icon == .waiting(running: 3, waiting: 4) && live.waiting.count + live.asking.count == 4)
+        #expect(store.miniatures.first?.mini.line.hasPrefix("3 running · 4 waiting · ") == true)
+    }
+
     // Mutation: keep the request after a refusal; "Cancel requested" stays, red. Mutation: say it
     // under the lists alone; the popover is closed then, red.
     @Test func aRefusedCancelIsSaid() async throws {
