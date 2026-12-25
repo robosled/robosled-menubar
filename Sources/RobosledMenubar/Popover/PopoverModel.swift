@@ -65,6 +65,8 @@ struct MemoryModel {
         var hold: Int?
         /// A zone's name and size, under the pointer.
         var hover: String?
+        /// The same of the open Docker part's plain rest, whose `hover` is the closed part's.
+        var rest: String?
     }
 
     struct LegendItem: Identifiable {
@@ -112,7 +114,7 @@ struct MemoryModel {
     /// the Docker part in its containers' (`DockerModel.zones`), each followed by its plain rest.
     static func segments(_ list: [MemoryBar.Segment], machineMiB machine: Int64, short: Bool, colors: [Int],
                          outside: OutsideList? = nil, docker: DockerModel? = nil) -> [Segment] {
-        let parts = list.flatMap { s -> [(kind: Kind, mib: Int64, hold: Int?, hover: String?)] in
+        let parts = list.flatMap { s -> [(kind: Kind, mib: Int64, hold: Int?, hover: String?, rest: String?)] in
             let (kind, hold): (Kind, Int?) = switch s.kind {
             case .outside: (.outside, nil)
             case .docker: (.docker, nil)
@@ -124,15 +126,15 @@ struct MemoryModel {
             case .reserve: (.reserve, nil)
             }
             let zoned = kind == .outside ? outside?.zones(outsideMiB: s.mib) : kind == .docker ? docker?.zones(vmMiB: s.mib) : nil
-            guard let z = zoned else { return [(kind, s.mib, hold, nil)] }
+            guard let z = zoned else { return [(kind, s.mib, hold, nil, nil)] }
             return z.zones.enumerated().map { i, zone in
                 (zone.compressed ? .compressed : .zone(docker: kind == .docker, index: zone.other ? Palette.otherIndex : i), zone.mib, nil,
-                 zone.hover ?? "\(zone.name): about \(Formatting.gib(zone.mib))")
+                 zone.hover ?? "\(zone.name): about \(Formatting.gib(zone.mib))", nil)
             }
-                + [(kind, z.restMiB, nil, nil)]
+                + [(kind, z.restMiB, nil, nil, kind == .docker ? docker?.rest(vmMiB: s.mib) : nil)]
         }
         return parts.map { p in
-            Segment(kind: p.kind, fraction: Double(p.mib) / Double(max(1, machine)), hold: p.hold, hover: p.hover)
+            Segment(kind: p.kind, fraction: Double(p.mib) / Double(max(1, machine)), hold: p.hold, hover: p.hover, rest: p.rest)
         }
     }
 
@@ -155,7 +157,7 @@ struct MemoryModel {
         for s in segments {
             guard let b = block(s.kind) else {
                 let rest = s.kind == .docker ? dockerZoned : s.kind == .outside && outsideZoned
-                out.append(rest ? Segment(kind: .zone(docker: s.kind == .docker, index: Palette.otherIndex), fraction: s.fraction, hover: s.hover) : s)
+                out.append(rest ? Segment(kind: .zone(docker: s.kind == .docker, index: Palette.otherIndex), fraction: s.fraction, hover: s.rest ?? s.hover) : s)
                 continue
             }
             if let last = out.last, last.kind == b {

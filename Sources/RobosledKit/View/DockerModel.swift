@@ -8,7 +8,7 @@ package struct DockerModel: Equatable, Sendable {
     package struct Row: Equatable, Sendable, Identifiable {
         package let id: String
         package let name: String
-        /// The image, and the Compose project when it has one.
+        /// "shuntman" on a CI container of its pool, the image, and the Compose project when it has one.
         package let detail: String
         package let usage: String
     }
@@ -32,7 +32,8 @@ package struct DockerModel: Equatable, Sendable {
     package var freeInVM: String?
     package var rows: [Row] = []
     package var note: String?
-    package var warnings: [String] = []
+    /// The containers of shuntman's pools together: "shuntman: 1.1 GiB in 1 container"; nil without one.
+    package var shuntman: String?
     /// Each container's usage, and theirs together, for the bar's zones.
     private var sizes: [Zone] = [], sizesMiB: Int64 = 0
 
@@ -43,9 +44,20 @@ package struct DockerModel: Equatable, Sendable {
         Zone.top(sizes, of: vmMiB, whole: sizesMiB)
     }
 
+    /// What the pointer reads on that plain rest: "the VM itself: about 9.7 GiB", and past the
+    /// named containers "8 more containers: about 2.4 GiB".
+    package func rest(vmMiB: Int64) -> String {
+        let more = sizes.filter { $0.mib > 0 }.count - Zone.named
+        let vm = "the VM itself: about \(Formatting.gib(vmMiB - sizesMiB))"
+        guard more > 0, let z = zones(vmMiB: vmMiB) else { return vm }
+        return vm + ", \(Self.count(more, "more container")): about \(Formatting.gib(z.restMiB - (vmMiB - sizesMiB)))"
+    }
+
+    private static func count(_ n: Int, _ what: String) -> String { "\(n) \(what)" + (n == 1 ? "" : "s") }
+
     /// Nothing was asked for, the robosled does not know `--docker`, or Docker reading is `off`
     /// (turned off, or not for this machine): the block is not drawn.
-    package var isEmpty: Bool { onMac == nil && bar.isEmpty && rows.isEmpty && note == nil && warnings.isEmpty }
+    package var isEmpty: Bool { onMac == nil && bar.isEmpty && rows.isEmpty && note == nil }
 
     /// The block's one line, shown closed too: the figure, or the state's words when there is none.
     package var headline: String? { onMac ?? note }
@@ -60,7 +72,6 @@ package struct DockerModel: Equatable, Sendable {
         case .problem(let p)?:
             note = Words.problem(p, command: "status --docker").state
         case .section(let s)?:
-            warnings = s.warnings.map(SafeText.display)
             guard s.state != "off" else { return }
             guard s.state == "ok" else {
                 // robosled finds no VM on Docker VMM, and the table finds Docker's on another backend.
@@ -89,9 +100,11 @@ package struct DockerModel: Equatable, Sendable {
             let biggest = s.containers.sorted { ($0.usageMiB, $1.name) > ($1.usageMiB, $0.name) }
             rows = biggest.map {
                 Row(id: $0.id, name: SafeText.display($0.name),
-                    detail: ([$0.image] + ($0.project.isEmpty ? [] : [$0.project])).map(SafeText.display).joined(separator: " · "),
+                    detail: (($0.isCI ? ["shuntman"] : []) + [$0.image] + ($0.project.isEmpty ? [] : [$0.project])).map(SafeText.display).joined(separator: " · "),
                     usage: "\(Formatting.size($0.usageMiB)) of \(Formatting.size($0.limitMiB))")
             }
+            let ci = s.containers.filter(\.isCI)
+            if !ci.isEmpty { shuntman = "shuntman: \(g(ci.reduce(0) { $0 + $1.usageMiB })) in \(Self.count(ci.count, "container"))" }
             if rows.isEmpty { note = "No containers running" }
         }
     }

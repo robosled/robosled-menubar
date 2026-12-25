@@ -16,6 +16,7 @@
         "name": "ci-job-1",
         "image": "ci/app:abc123",
         "project": "",
+        "pool": "ci",
         "usage_mib": 1128,
         "limit_mib": 4096
       },
@@ -24,6 +25,7 @@
         "name": "shop-web-1",
         "image": "shop-web",
         "project": "shop",
+        "pool": "",
         "usage_mib": 161,
         "limit_mib": 16009
       },
@@ -32,6 +34,7 @@
         "name": "shop-redis-1",
         "image": "redis:7.4-alpine",
         "project": "shop",
+        "pool": "",
         "usage_mib": 12,
         "limit_mib": 16009
       }

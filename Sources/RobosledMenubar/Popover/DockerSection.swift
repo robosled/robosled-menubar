@@ -20,10 +20,6 @@ struct DockerSection: View {
                         .foregroundStyle(model.onMac == nil ? Color.secondary : Color.primary)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
-                // A configuration mistake is shown nowhere else: marked on the closed line.
-                if !disclosures.docker.isOpen && !model.warnings.isEmpty {
-                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).accessibilityLabel("with warnings")
-                }
             }
             if disclosures.docker.isOpen { VStack(alignment: .leading, spacing: 4) { content }.transition(.disclosure) }
         }
@@ -60,6 +56,7 @@ struct DockerSection: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+        if let ci = model.shuntman { Text(ci).font(.caption).foregroundStyle(.secondary).monospacedDigit() }
         if let free = model.freeInVM { Text(free).font(.caption).foregroundStyle(.secondary).monospacedDigit() }
         if let note = model.note, note != model.headline {
             Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -79,9 +76,6 @@ struct DockerSection: View {
                     }
                 }
             }
-        }
-        ForEach(model.warnings, id: \.self) { w in
-            Label(w, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
         }
     }
 

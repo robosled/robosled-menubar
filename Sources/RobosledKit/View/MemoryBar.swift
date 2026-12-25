@@ -22,12 +22,11 @@ package struct Zone: Sendable, Equatable {
     }
 
     /// The largest of `all`, largest first, and what is left of `partMiB`, the part's plain rest.
-    /// Nil without any, or when `whole` (the largest when not given) comes to more than the part.
-    static func top(_ all: [Zone], of partMiB: Int64, whole: Int64? = nil) -> (zones: [Zone], restMiB: Int64)? {
+    /// Nil without any, or when `whole`, all of them together, comes to more than the part.
+    static func top(_ all: [Zone], of partMiB: Int64, whole: Int64) -> (zones: [Zone], restMiB: Int64)? {
         let top = largest(all)
-        let sum = top.reduce(0) { $0 + $1.mib }
-        guard !top.isEmpty, (whole ?? sum) <= partMiB else { return nil }
-        return (top, partMiB - sum)
+        guard !top.isEmpty, whole <= partMiB else { return nil }
+        return (top, partMiB - top.reduce(0) { $0 + $1.mib })
     }
 }
 
