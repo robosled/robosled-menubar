@@ -42,12 +42,14 @@ private func pool(_ machines: String, order: String? = nil) -> Pool? {
     }
 
     // Mutation: count from 0; red. Mutation: say a place with no order in force; red. Mutation: rank
-    // by the pool's own order while another is asked; "place 1" after the drop, red.
+    // by the pool's own order while another is asked; "place 1" after the drop, red. Mutation: call
+    // this Mac, in use, asleep; red.
     @Test func whereASleepingMachineReturns() throws {
         let p = try #require(pool("-PC AIR PRO", order: "PC AIR PRO"))
         #expect(p.asleep("PC") == "asleep or off · returns to place 1" && p.asleep("AIR") == nil)
         #expect(p.showing(["PRO", "AIR", "PC"]).asleep("PC") == "asleep or off · returns to place 3" && p.showing(["PRO", "AIR", "PC"]).awake == ["PRO", "AIR"])
         #expect(pool("AIR -PC")?.asleep("PC") == "asleep or off")
+        #expect(pool("-PRO AIR", order: "PRO AIR")?.asleep("PRO") == "no sign of its CI pool · returns to place 1")
     }
 
     // Mutation: take any text as the name; red.
