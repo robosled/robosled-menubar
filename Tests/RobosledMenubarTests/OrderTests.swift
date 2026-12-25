@@ -53,13 +53,13 @@ private final class FakePool: Sendable {
         window.contentView = NSHostingView(rootView: Page(store: store).frame(width: 400, height: 300, alignment: .top))
         window.orderFrontRegardless()
     }
-    /// The pointer `type` over the awake row `row`, counted from 0, halves between two; or Esc.
-    func send(_ steps: (type: NSEvent.EventType, row: Double)...) async {
+    /// The pointer `type` over the awake row `row`, counted from 0, halves between two; or Esc. Each has
+    /// taken effect once it is sent.
+    func send(_ steps: (type: NSEvent.EventType, row: Double)...) {
         for (type, row) in steps {
             let (at, n, now) = (CGPoint(x: 200, y: 253 - 37 * row), window.windowNumber, ProcessInfo.processInfo.systemUptime)
             NSApplication.shared.sendEvent(type == .keyDown ? .keyEvent(with: type, location: at, modifierFlags: [], timestamp: now, windowNumber: n, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 53)!
                 : .mouseEvent(with: type, location: at, modifierFlags: [], timestamp: now, windowNumber: n, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!)
-            try? await Task.sleep(for: .milliseconds(30)) // the view takes each before the next
         }
     }
 }
@@ -159,19 +159,21 @@ private final class FakePool: Sendable {
     // Mutation: let one press lift twice; an order nobody saw, red. Mutation: no store at the release; red.
     @Test(arguments: ["Esc", "page", "popover", "app"]) func aDragEndsWithWhatItIsSeenIn(way: String) async {
         let fake = FakePool(), store = await fake.store(), hand = Hand(store), orders = { fake.calls.withLock { $0.filter { $0[0] == "order" } } }
-        await hand.send((.leftMouseDown, 0), (.leftMouseDragged, 0.5), (.leftMouseDragged, 1))
+        hand.send((.leftMouseDown, 0), (.leftMouseDragged, 0.5), (.leftMouseDragged, 1))
         #expect(store.machineDrag?.from == 0)
         switch way {
-        case "Esc": await hand.send((.keyDown, 0))
+        case "Esc": hand.send((.keyDown, 0))
         case "page": store.shownHost = "air-host"
         case "popover": store.setVisible(.popover, false)
         default: NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
         }
         #expect(store.machineDrag == nil && (store.dragMonitor == nil) == (way == "popover"))
-        await hand.send((.leftMouseDragged, 1.5), (.leftMouseUp, 1.5))
+        hand.send((.leftMouseDragged, 1.5), (.leftMouseUp, 1.5))
         if way == "page" { store.shownHost = nil } else { store.setVisible(.popover, true) }
-        #expect(store.machineDrag == nil && orders().isEmpty)
-        await hand.send((.leftMouseDown, 1), (.leftMouseDragged, 1.5), (.leftMouseDragged, 2), (.leftMouseUp, 2))
-        #expect(store.machineDrag == nil && orders() == [["order", "PC", "PRO", "AIR"]])
+        #expect(store.machineDrag == nil && !store.poolReader.storing && orders().isEmpty)
+        hand.send((.leftMouseDown, 1), (.leftMouseDragged, 1.5), (.leftMouseDragged, 2), (.leftMouseUp, 2))
+        #expect(store.machineDrag == nil && store.poolReader.storing)
+        await waitFor("the order stored") { !store.poolReader.storing }
+        #expect(orders() == [["order", "PC", "PRO", "AIR"]])
     }
 }
