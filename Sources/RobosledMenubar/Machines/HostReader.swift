@@ -44,7 +44,10 @@ final class HostReader {
     /// disables the actions it shows without waiting for another change.
     private(set) var tick = 0
 
-    init(feed: Feed) { self.feed = feed }
+    /// Each host's name in the CI pool as last read, kept with the settings: asleep it cannot say.
+    var names: [String: String] { didSet { feed.defaults?.set(names, forKey: "machineNames") } }
+
+    init(feed: Feed) { (self.feed, names) = (feed, feed.defaults?.dictionary(forKey: "machineNames") as? [String: String] ?? [:]) }
 
     private var now: Date { feed.clock() }
 
@@ -86,6 +89,7 @@ final class HostReader {
             m.rereads = max(0, m.rereads - 1)
             if m.rereads > 0 { m.due = now.addingTimeInterval(5) }
             machines[host] = m
+            if let name = m.state.document?.machine, names[host] != name { names[host] = name }
             if m.state.failure == nil, m.state.document?.mem?.reservePct != nil { m.reserve.settle() }
         }
     }

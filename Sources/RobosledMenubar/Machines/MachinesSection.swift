@@ -1,3 +1,4 @@
+import AppKit
 import RobosledKit
 import SwiftUI
 
@@ -20,30 +21,196 @@ extension Store {
     }
 }
 
-/// At the bottom of the popover: one miniature per machine; a click shows that machine.
+/// A machine of the popover's list: this Mac, a host of Settings, or one the CI pool alone knows.
+struct MachineRow: Identifiable {
+    let id: String
+    let host: String?
+    /// One the pool alone knows has no detail to open.
+    var opens = true
+    let mini: Miniature
+    /// Its name in the pool, once known.
+    let name: String?
+    /// Asleep: why it is grey, in place of its figures.
+    var asleep: String?, tag: String?
+    var line: String { asleep ?? mini.line }
+}
+
+/// A machine's row lifted out of the awake ones, with the list as it was then: a reading that comes
+/// meanwhile moves nothing, and the drop is where the person sees it.
+struct RowDrag {
+    let rows: (awake: [MachineRow], rest: [MachineRow])
+    let pool: Pool
+    let from: Int
+    let height: CGFloat
+    /// How far the pointer went.
+    var y: CGFloat = 0
+    @MainActor static var motion: Animation? { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .snappy(duration: 0.2) }
+
+    /// The row's own way, held inside the awake rows, and the place it is over.
+    private var way: CGFloat { min(max(y, -CGFloat(from) * height), CGFloat(rows.awake.count - 1 - from) * height) }
+    private var to: Int { from + Int((way / height).rounded()) }
+
+    /// How far row `i` is drawn from its place: the lifted one with the pointer, those passed a row aside.
+    func shift(_ i: Int) -> CGFloat {
+        if i == from { return way }
+        return i > from && i <= to ? -height : i < from && i >= to ? height : 0
+    }
+
+    /// The order to store; nil when nothing changed.
+    var order: [String]? { pool.stored(moving: pool.awake[from], to: to > from ? to + 1 : to) }
+}
+
+extension Store {
+    /// While the popover is open Esc ends a drag, and is nobody else's then; the other button ends one
+    /// too. Opened or closed, the popover has no drag.
+    func watchDrags(_ on: Bool) {
+        machineDrag = nil
+        dragMonitor.map(NSEvent.removeMonitor)
+        dragMonitor = !on ? nil : NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .keyDown]) { [weak self] e in
+            guard let self, machineDrag != nil, e.type != .keyDown || e.keyCode == 53 else { return e }
+            withAnimation(RowDrag.motion) { machineDrag = nil }
+            return e.type == .keyDown ? nil : e
+        }
+    }
+
+    /// The row of the awake machine `name` is lifted; not while an order is being stored.
+    func liftMachine(_ name: String, height: CGFloat) {
+        guard !poolReader.storing, let pool = poolReader.shown, let i = pool.awake.firstIndex(of: name) else { return }
+        machineDrag = RowDrag(rows: machineRows, pool: pool, from: i, height: height)
+    }
+
+    /// Let go: the order is stored if it changed, and shown at once.
+    @discardableResult func endMachineDrag() -> Task<Void, Never>? {
+        defer { machineDrag = nil }
+        return machineDrag?.order.flatMap { poolReader.store($0) }
+    }
+
+    /// The awake machines in the pool's order, then the others: the sleeping ones, and those with no
+    /// pool. Without a pool, every one in Settings' order.
+    var machineRows: (awake: [MachineRow], rest: [MachineRow]) {
+        if let d = machineDrag { return d.rows }
+        let pool = poolReader.shown
+        var rows = miniatures.map { MachineRow(id: $0.host ?? "This Mac", host: $0.host, mini: $0.mini, name: $0.host.map { hostReader.names[$0] } ?? pool?.here) }
+        guard let pool, !rows.isEmpty else { return (rows, []) }
+        let ranked = pool.machines.map { m in
+            var row = rows.firstIndex { $0.name == m.name }.map { rows.remove(at: $0) }
+                ?? MachineRow(id: "pool " + m.name, host: nil, opens: false, mini: Miniature(name: m.name, document: nil, failure: "not in Settings", readAt: nil, triedAt: nil, now: now), name: m.name)
+            row.asleep = pool.asleep(m.name)
+            return row
+        }
+        for i in rows.indices where rows[i].name.map({ n in !ranked.contains { $0.name == n } }) == true { rows[i].tag = "no CI pool here" }
+        return (ranked.filter { $0.asleep == nil }, ranked.filter { $0.asleep != nil } + rows)
+    }
+}
+
+/// At the bottom of the popover: one miniature per machine; a click shows that machine, and a drag
+/// puts the awake ones in the order CI jobs go to them.
 struct MachinesSection: View {
     let store: Store
 
     var body: some View {
-        let minis = store.miniatures
-        if !minis.isEmpty {
+        let (awake, rest) = store.machineRows, pool = store.poolReader.shown
+        if !awake.isEmpty || !rest.isEmpty {
             Divider()
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Machines").font(.subheadline.weight(.semibold))
-                ForEach(Array(minis.enumerated()), id: \.offset) { _, item in
-                    Button { store.shownHost = item.host } label: { MiniatureView(mini: item.mini) }
-                        .buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Machines").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.bottom, 3)
+                ForEach(Array(awake.enumerated()), id: \.element.id) { i, row in
+                    if let pool, awake.count > 1 { ordered(row, i, awake.compactMap(\.name), pool) } else { MiniatureView(row: row, open: open) }
+                }
+                if !awake.isEmpty && !rest.isEmpty { Divider().padding(.horizontal, 14).padding(.vertical, 3) }
+                ForEach(rest) { MiniatureView(row: $0, inset: pool != nil && awake.count > 1 ? 28 : 14, open: open).opacity($0.asleep == nil ? 1 : 0.7) }
+                Group {
+                    if let failure = store.poolReader.failure { Label(failure.text, systemImage: "exclamationmark.triangle").lineLimit(1) }
+                    if pool != nil { Text("New CI jobs go to the first machine that is awake and has room. Jobs tied to macOS or arm64, and runs started by hand, stay where they are.") }
+                }
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 5)
+            }
+            .padding(.vertical, 8)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in withAnimation(RowDrag.motion) { store.machineDrag = nil } }
+        }
+    }
+
+    private func open(_ row: MachineRow) { if row.opens { store.shownHost = row.host } }
+
+    /// The awake row `i` of `names`: dragged up and down among them, or moved from its menu.
+    private func ordered(_ row: MachineRow, _ i: Int, _ names: [String], _ pool: Pool) -> some View {
+        let drag = store.machineDrag, lifted = drag?.from == i, shift = drag?.shift(i) ?? 0
+        return MiniatureView(row: row, movable: true, inset: 28, open: open)
+            .background {
+                if lifted {
+                    let card = RoundedRectangle(cornerRadius: 6)
+                    card.fill(Color(nsColor: .windowBackgroundColor)).overlay { card.fill(.primary.opacity(0.08)).strokeBorder(.separator) }
+                        .shadow(color: .black.opacity(0.3), radius: 4, y: 1).padding(.horizontal, 4)
                 }
             }
-            .padding(.horizontal, 14).padding(.vertical, 8)
+            .offset(y: shift)
+            .animation(lifted ? nil : RowDrag.motion, value: shift)
+            .zIndex(lifted ? 1 : 0)
+            .pointerStyle(lifted ? .grabActive : nil)
+            // Over the row's place, which stays while the row moves.
+            .overlay { Grab(store: store, name: names[i]) { open(row) }.accessibilityHidden(true) }
+            .rowMenu(store.poolReader.storing ? [] : (i > 0 ? [.moveUp] : []) + (i < names.count - 1 ? [.moveDown] : [])) { item in
+                guard let order = item.gap(i, of: names.count).flatMap({ pool.stored(moving: names[i], to: $0) }) else { return }
+                withAnimation(RowDrag.motion) { _ = store.poolReader.store(order) }
+            }
+    }
+}
+
+/// The left button on a row: a click opens it, a drag lifts it. AppKit gives a press, its moves and its
+/// release to the view pressed, so a press is a new one by itself. SwiftUI's own gesture ends only
+/// when its view is next updated, and a press that came sooner was lost, or moved the last row again.
+struct Grab: NSViewRepresentable {
+    let store: Store, name: String, click: () -> Void
+
+    func makeNSView(context: Context) -> Hold { Hold() }
+    func updateNSView(_ view: Hold, context: Context) { view.grab = self }
+
+    final class Hold: NSView {
+        var grab: Grab?
+        private var pressed = CGPoint.zero, lifted = false
+        override var isFlipped: Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        /// The pointer's look, the menu, by a Control-click too, and the wheel are the row's.
+        static func takes(_ e: NSEvent?) -> Bool { e.map { $0.type == .leftMouseDown && !$0.modifierFlags.contains(.control) } ?? true }
+        override func hitTest(_ point: NSPoint) -> NSView? { Self.takes(NSApp.currentEvent) ? super.hitTest(point) : nil }
+        private func at(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
+
+        override func mouseDown(with e: NSEvent) {
+            (pressed, lifted) = (at(e), false)
+            grab?.store.machineDrag = nil
+        }
+
+        override func mouseDragged(with e: NSEvent) {
+            let p = at(e)
+            if !lifted, hypot(p.x - pressed.x, p.y - pressed.y) >= 4 {
+                lifted = true // once a press, whatever ends the drag
+                grab.map { $0.store.liftMachine($0.name, height: bounds.height) }
+            }
+            if lifted { grab?.store.machineDrag?.y = p.y - pressed.y }
+        }
+
+        override func mouseUp(with e: NSEvent) {
+            if lifted { withAnimation(RowDrag.motion) { _ = grab?.store.endMachineDrag() } } else if bounds.contains(at(e)) { grab?.click() }
+            lifted = false
+        }
+
+        /// Gone while it holds a row, whatever took it away: no release will come.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil, lifted { grab?.store.machineDrag = nil }
         }
     }
 }
 
 private struct MiniatureView: View {
-    let mini: Miniature
+    let row: MachineRow
+    var movable = false
+    /// Room at the left for the grip, in every row of a list with one.
+    var inset: CGFloat = 14
+    let open: (MachineRow) -> Void
 
     var body: some View {
+        let mini = row.mini
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 if let level = mini.level {
@@ -51,15 +218,26 @@ private struct MiniatureView: View {
                     Text(level).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Text(mini.name).lineLimit(1).truncationMode(.middle)
+                if let tag = row.tag { Text(tag).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 Spacer(minLength: 6)
                 if !mini.bar.isEmpty {
                     MemoryBarView(segments: MemoryModel.segments(mini.bar, machineMiB: mini.machineMiB, short: false, colors: []), hovered: nil)
                         .frame(width: 110, height: 6)
                 }
             }
-            Text(mini.line).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            Text(row.line).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+        }
+        .padding(.leading, inset).padding(.trailing, 14).padding(.vertical, 3)
+        .overlay(alignment: .leading) {
+            if movable { Image(systemName: "line.3.horizontal").font(.caption).foregroundStyle(.secondary).padding(.leading, 11).frame(width: inset, alignment: .leading).frame(maxHeight: .infinity).contentShape(Rectangle()).pointerStyle(.grabIdle).accessibilityHidden(true) }
         }
         .contentShape(Rectangle())
+        // A Button, which would take the press a drag begins with, but for its pressed look.
+        .onTapGesture { open(row) }
+        .focusable(row.opens, interactions: .activate)
+        .onKeyPress(.space) { open(row); return .handled }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(row.opens ? .isButton : [])
+        .accessibilityAction { open(row) }
     }
 }

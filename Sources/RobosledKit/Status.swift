@@ -26,6 +26,8 @@ package struct StatusDocument: Decodable, Sendable, Equatable {
     package let startRequests: [StartRequest]
     /// "12 threads": the logical CPUs robosled has there; nil without a `cpus` that is a whole number.
     package let threads: String?
+    /// This machine's name in its CI pool, `Pool.isName`; nil from a robosled that does not give one.
+    package let machine: String?
 
     /// The hold the watchdog's next stop round lists first; nil when it names none.
     package var nextVictim: Hold? { holds.first { !watch.nextVictim.isEmpty && $0.name == watch.nextVictim } }
@@ -40,7 +42,7 @@ package struct StatusDocument: Decodable, Sendable, Equatable {
         case cancelRequests = "cancel_requests"
         case head
         case startRequests = "start_requests"
-        case cpus
+        case cpus, machine
     }
 
     package struct StartRequest: Decodable, Sendable, Equatable {
@@ -246,6 +248,7 @@ package struct StatusDocument: Decodable, Sendable, Equatable {
         head = try c.decodeIfPresent(String.self, forKey: .head)
         startRequests = try c.decodeIfPresent([StartRequest].self, forKey: .startRequests) ?? []
         threads = (try? c.decodeIfPresent(Int64.self, forKey: .cpus)).flatMap { $0 < 1 ? nil : $0 == 1 ? "1 thread" : "\($0) threads" }
+        machine = (try? c.decodeIfPresent(String.self, forKey: .machine)).flatMap { Pool.isName($0) ? $0 : nil }
     }
 
     package static func decode(_ data: Data) throws -> StatusDocument { try JSONDecoder().decode(StatusDocument.self, from: data) }

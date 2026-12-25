@@ -79,6 +79,7 @@ enum Present {
                 store.hostNames = variant.hosts
                 store.setVisible(.popover, true)
                 await store.readOnce()
+                await store.poolReader.read()
                 // As the open popover scans, at once rather than 5 s on, over the made-up process table.
                 await store.scanOutside()
                 variant.seed?(store)
@@ -272,7 +273,12 @@ enum Present {
             change(&raw)
             return RunResult(exitCode: 0, stdout: (try? JSONSerialization.data(withJSONObject: raw)) ?? data)
         }()
-        let runner = Runner { _, args, _, _ -> RunResult in
+        let pool = v.pool?.split(separator: " ").map { (name: $0.drop { $0 == "-" }, awake: !$0.hasPrefix("-")) } ?? []
+        let runner = Runner { exe, args, _, _ -> RunResult in
+            if exe.lastPathComponent == "shuntman" {
+                let list = pool.map { #"{"machine":"\#($0.name)","available":\#($0.awake)}"# }.joined(separator: ",")
+                return RunResult(exitCode: 0, stdout: Data(#"{"machine":"macbook","order":{"machines":[\#(pool.map { "\"\($0.name)\"" }.joined(separator: ","))]},"machines":[\#(list)]}"#.utf8))
+            }
             switch args.first {
             case "status" where args.contains("--docker"): return dockerAnswer
             case "status": return status
@@ -280,7 +286,7 @@ enum Present {
             case "version": return RunResult(exitCode: 0, stdout: Data("robosled \(v.version.isDevelopment ? "0.0.0" : "\(v.version)") (protocol formats: 2)".utf8))
             case "-o": // ssh: the host, then the remote string, last
                 let host = args.dropLast().last ?? ""
-                if host == "test-host" { return RunResult(exitCode: 255, stderr: Data("ssh: connect to host test-host port 22: Connection refused\n".utf8)) }
+                if host == "test-host" || pool.contains(where: { !$0.awake && $0.name == host.filter { $0 != "-" }.uppercased() }) { return RunResult(exitCode: 255, stderr: Data("ssh: connect to host \(host) port 22: Connection refused\n".utf8)) }
                 if host == "lab-host" { return RunResult(exitCode: 255, stderr: Data("lab-host: Permission denied (publickey,password).\n".utf8)) }
                 if host == "old-host" { return RunResult(exitCode: 0, stdout: original) }
                 if args.last == RemoteProcesses.command { return RunResult(exitCode: 0, stdout: Data(remotePS.utf8)) }
@@ -299,7 +305,8 @@ enum Present {
         return Feed(
             find: { _ in found ? Bundle.main.executableURL : nil }, runner: runner, stateDir: telemetry, clock: clock, record: v.record,
             inspector: FixtureInspector(readable: v.readable), signal: { _, _ in EPERM },
-            processTable: FixtureProcesses(compressed: v.compressed, vm: v.appleVM ? "com.apple.Virtualization.VirtualMachine" : "com.docker.sailor"), apps: { fixtureApps })
+            processTable: FixtureProcesses(compressed: v.compressed, vm: v.appleVM ? "com.apple.Virtualization.VirtualMachine" : "com.docker.sailor"), apps: { fixtureApps },
+            shuntman: v.pool == nil ? nil : URL(filePath: "/fixture/shuntman"))
     }
 
     /// Two hours of made-up record before `then`, written under the temporary directory, never a

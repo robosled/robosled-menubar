@@ -29,6 +29,8 @@ struct Feed: Sendable {
     var apps: @Sendable () -> [any RunningApp] = { [] }
     /// The `ssh` that reads and acts on other machines.
     var ssh = URL(filePath: "/usr/bin/ssh")
+    /// shuntman, which knows the CI pool; none in a fixture or a test that gives none.
+    var shuntman: URL? = nil
     /// What reads GitHub's releases for the update check; none reads nothing, as in a fixture.
     var fetch: Fetch? = nil
 
@@ -38,7 +40,7 @@ struct Feed: Sendable {
                 ?? Locate.find(override: nil, directories: Locate.standardDirectories, path: ProcessInfo.processInfo.environment["PATH"])
         },
         runner: .process, keepsChoices: true, processTable: DarwinProcessTable(), apps: { NSWorkspace.shared.runningApplications },
-        fetch: .live)
+        shuntman: .applicationSupportDirectory.appending(path: "shuntman/bin/shuntman"), fetch: .live)
 }
 
 private struct NoProcesses: ProcessTable {

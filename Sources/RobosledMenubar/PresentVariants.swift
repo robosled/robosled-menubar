@@ -35,6 +35,8 @@ extension Present {
         /// old-host answers with the fixture's own,
         /// which has no reserve percent, any other with this variant's document.
         var hosts: [String] = []
+        /// The CI pool shuntman tells of, ranked, `-` before a machine asleep; nil for no shuntman.
+        var pool: String?
         /// The visible height of the screen the popover is capped by; the window's own screen's by default.
         var screenHeight: CGFloat?
         /// The made-up process table of a Mac that compresses and swaps heavily.
@@ -193,8 +195,18 @@ extension Present {
         }),
         // Idle, with this Mac's 48 GiB and 38.6 GiB outside robosled: the reserve at 0, 25 and 60 %.
         reserve(0), reserve(25), reserve(60),
+        // The CI order: all awake, one asleep, the last being dragged above the second, no shuntman.
+        order("order", "PCHOST AIRHOST MACBOOK"), order("order-asleep", "-PCHOST AIRHOST MACBOOK"),
+        order("order-drag", "PCHOST AIRHOST MACBOOK", drag: true), order("order-none", nil),
         .init(name: "reserve-hosts", fixture: "idle", change: reserve(25).change, hosts: ["build-host", "old-host", "test-host"]),
     ]
+
+    private static func order(_ name: String, _ pool: String?, drag: Bool = false) -> Variant {
+        .init(name: name, fixture: "idle", change: { $0["cpus"] = 12 }, seed: { s in
+            s.hostReader.names = ["air-host": "AIRHOST", "pc-host": "PCHOST"]
+            if drag { s.liftMachine("MACBOOK", height: 37); s.machineDrag?.y = -52 }
+        }, hosts: ["air-host", "pc-host"], pool: pool)
+    }
 
     /// A 48 GiB Mac with nothing running, as one read: 38.6 GiB used outside robosled, the reserve at `pct`.
     private static func reserve(_ pct: Int64) -> Variant {

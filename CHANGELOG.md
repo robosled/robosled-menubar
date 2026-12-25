@@ -13,6 +13,8 @@ All notable changes to this project are recorded here. The format follows
   the custom reserve's tip on another machine names that machine's slider, not this Mac's.
 - Machines: each line and each host in Settings says how many threads the machine has, from a robosled
   whose `status --json` gives `cpus`.
+- Machines: with shuntman on this Mac, drag the machines into the order CI jobs go to them, or use
+  Move up and Move down. This Mac is one of them; those asleep are grey, with the place they return to.
 
 ## v0.4.3 (2026-12-24)
 
