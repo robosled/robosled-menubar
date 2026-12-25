@@ -43,11 +43,11 @@ import Testing
         #expect(MenuBarIcon.parcels(waiting: 1) == 1 && MenuBarIcon.parcels(waiting: 0) == 0 && MenuBarIcon.parcels(waiting: -1) == 0)
     }
 
-    // As many parcels are drawn as counted, for a long queue too: the runs of alpha down their middle.
-    // Mutation: a fifth place that is not counted, or a cap of its own above the places; red.
+    // As many parcels are drawn as counted, for a long queue too: the runs of rows down their
+    // middle covered by more than half. Mutation: a cap of its own, above the number of places; red.
     @Test func asManyParcelsAreDrawnAsCounted() throws {
         for n in [0, 1, 3, 4, 9] {
-            let column = try Self.pixels(.waiting(running: 0, waiting: n)).enumerated().filter { $0.offset % 44 == 40 }.map { $0.element > 0 }
+            let column = try Self.pixels(.waiting(running: 0, waiting: n)).enumerated().filter { $0.offset % 44 == 40 }.map { $0.element > 57 }
             #expect(zip([false] + column, column).count { !$0 && $1 } == MenuBarIcon.parcels(waiting: n), "\(n)")
         }
     }
