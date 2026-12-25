@@ -17,7 +17,7 @@ private final class Binary {
         try script(file)
         link = dir.appending(path: "link")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
-        binary = RobosledBinary(url: file, version: Version(0, 8, 0))
+        binary = RobosledBinary(url: file, version: Version(1, 0, 0))
     }
 }
 

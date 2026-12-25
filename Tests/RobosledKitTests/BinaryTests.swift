@@ -7,8 +7,8 @@ import Testing
 @Suite struct VersionTests {
     // Mutation: do not trim the line, so its newline stays; red.
     @Test func aReleaseLineParses() throws {
-        let v = try #require(Version.parse(versionLine: "robosled 0.8.0 (protocol formats: 2)\n"))
-        #expect(v == Version(0, 8, 0) && !v.isDevelopment)
+        let v = try #require(Version.parse(versionLine: "robosled 1.0.0 (protocol formats: 2)\n"))
+        #expect(v == Version(1, 0, 0) && !v.isDevelopment)
     }
 
     // The name is the new one alone. Mutation: accept the former name too (`w[0] == "coreslot" ||`);
@@ -39,11 +39,11 @@ import Testing
     // Mutation: drop the check that the list is digits, commas and spaces; the lines with `x`, `-`
     // and a full-width digit parse, red. Mutation: drop the check for a digit; `, ` parses, red.
     // Mutation: drop `w.count == 5`; the line cut after `formats:` traps on `w[4]`, red (crash).
-    @Test(arguments: ["", "robosled", "robosled 0.8 (protocol formats: 2)", "robosled 0.8.0 (protocol formats:",
-                      "robosled 0.8.0 (protocol formats: )", "robosled 0.8.0 (protocol formats: x)",
-                      "robosled 0.8.0 (protocol formats: 2, x)", "robosled 0.8.0 (protocol formats: , )",
-                      "robosled 0.8.0 (protocol formats: -2)", "robosled 0.8.0 (protocol formats: \u{FF12})",
-                      "robosled 0.8.0 (protocol formats: 2, 3", "other 0.8.0 (protocol formats: 2)"])
+    @Test(arguments: ["", "robosled", "robosled 1.0 (protocol formats: 2)", "robosled 1.0.0 (protocol formats:",
+                      "robosled 1.0.0 (protocol formats: )", "robosled 1.0.0 (protocol formats: x)",
+                      "robosled 1.0.0 (protocol formats: 2, x)", "robosled 1.0.0 (protocol formats: , )",
+                      "robosled 1.0.0 (protocol formats: -2)", "robosled 1.0.0 (protocol formats: \u{FF12})",
+                      "robosled 1.0.0 (protocol formats: 2, 3", "other 1.0.0 (protocol formats: 2)"])
     func anythingElseDoesNot(_ line: String) {
         #expect(Version.parse(versionLine: line) == nil)
     }
@@ -51,7 +51,7 @@ import Testing
     // As numbers, field by field. Mutation: order by `description`, as text; 0.10.0 sorts before
     // 0.9.9, red. Mutation: leave the patch out of the comparison; red.
     @Test func versionsOrderByNumber() {
-        #expect(Version(0, 7, 0) < .minimum && !(Version(0, 8, 0) < .minimum) && Version(0, 10, 0) > Version(0, 9, 9))
+        #expect(Version(0, 19, 0) < .minimum && !(Version(1, 0, 0) < .minimum) && Version(0, 10, 0) > Version(0, 9, 9))
         #expect(Version(1, 10, 0) > Version(1, 9, 9) && Version(2, 0, 0) > Version(1, 99, 99))
         #expect(Version(1, 0, 1) > Version(1, 0, 0) && !(Version(1, 0, 0) > Version(1, 0, 0)))
     }
@@ -66,9 +66,9 @@ import Testing
         let real = root.appending(path: "real")
         for d in [first, second, real] { try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true) }
         try script(first.appending(path: "robosled"), mode: 0o644)
-        try script(real.appending(path: "robosled-0.8.0"))
+        try script(real.appending(path: "robosled-1.0.0"))
         try FileManager.default.createSymbolicLink(
-            at: second.appending(path: "robosled"), withDestinationURL: real.appending(path: "robosled-0.8.0"))
+            at: second.appending(path: "robosled"), withDestinationURL: real.appending(path: "robosled-1.0.0"))
 
         let found = Locate.find(override: nil, directories: [first], path: "relative/bin::\(second.path)")
         #expect(found?.path == second.appending(path: "robosled").path)
@@ -116,7 +116,7 @@ import Testing
     // Mutation: parse as before this fix, the slice from the prefix to " (protocol formats: "; the
     // line with no version builds a reversed range and traps, red (crash).
     @Test(arguments: [
-        ("robosled 0.8.1 (protocol formats: 2)", Version(0, 8, 1)), ("robosled (protocol formats: 2)", nil), ("", nil),
+        ("robosled 1.0.1 (protocol formats: 2)", Version(1, 0, 1)), ("robosled (protocol formats: 2)", nil), ("", nil),
     ] as [(String, Version?)])
     func aBinaryIsWhatItsVersionLineSays(_ line: String, _ want: Version?) async throws {
         let root = try temporaryDirectory()

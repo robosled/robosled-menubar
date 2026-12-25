@@ -133,8 +133,9 @@ The variants:
   `outside`; open and sharp, `outside-open`; open with Other open too, the apps past the largest and
   system and other users, `outside-other`; closed, with the shortfall while the five apps' memory in
   RAM comes to more than the outside part, their zones scaled to fit, `outside-short`; open on a Mac
-  that compresses and swaps heavily, outside 39.4 GiB, two browsers mostly compressed or in swap,
-  the compressor holding 48.6 GiB in 21.5 GiB of RAM and 20.1 GiB in swap, `compressed`. Every
+  that compresses and swaps heavily, outside 27.4 GiB, two browsers mostly compressed or in swap,
+  the compressor holding 35.2 GiB in 14 GiB of RAM and 15 GiB in swap, `compressed`; the same with
+  outside 10 GiB, less than the compressor, its zone cut to the part, `compressed-cut`. Every
   popover name scans the made-up process table once, as the open popover does.
 - **Other machines:** `machines`, three machines beside this Mac; `remote-detail`, one machine's
   detail with a cancel in flight there and a start that got no answer; `remote-stale`, the same

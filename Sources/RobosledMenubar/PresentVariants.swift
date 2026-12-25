@@ -7,7 +7,7 @@ extension Present {
     struct Variant: Sendable {
         let name: String
         var fixture = "queue"
-        var version = Version(0, 8, 0)
+        var version = Version.minimum
         var record: RecordState?
         var change: (@Sendable (inout [String: Any]) -> Void)?
         var result: (@Sendable (Data) -> RunResult)?
@@ -174,15 +174,9 @@ extension Present {
         outside("outside-short", open: false, headroomMiB: 20000),
         // A 48 GiB Mac, the holds at three quarters, outside 27.4 GiB; two browsers mostly
         // compressed or in swap, the compressor holding 35.2 GiB in 14 GiB of RAM, 15 GiB in swap.
-        .init(name: "compressed", fixture: "v2-busy", change: {
-            edit(&$0, "mem") { $0.merge(["headroom_mib": 14070, "room_mib": 3584, "free_mib": 3584, "reserved_mib": 9344]) { $1 } }
-            edit(&$0, "holds") { h in
-                let sizes = ["check@web-app": (2400, 3200, 8192), "api:test": (900, 1536, 1536), "e2e@web-app": (3750, 4608, 4608)]
-                guard let (footprint, need, asked) = sizes[h["label"] as? String ?? ""] else { return }
-                h.merge(["footprint_mib": footprint, "need_mib": need, "asked_mib": asked]) { $1 }
-                if h["target_mib"] != nil { h["target_mib"] = 2304 }
-            }
-        }, outside: true, compressed: true),
+        compressed("compressed", free: 3584, ["check@web-app": (2400, 3200, 8192), "api:test": (900, 1536, 1536), "e2e@web-app": (3750, 4608, 4608)]),
+        // The same Mac, its jobs compressing: outside is 10 GiB, less than the compressor's 14.
+        compressed("compressed-cut", free: 2048, ["check@web-app": (8000, 9216, 9216), "api:test": (5000, 6144, 6144), "e2e@web-app": (11842, 13312, 13312)]),
         // Three jobs, the outside and Docker blocks open: every colour of the bar.
         { var v = outside("palette", open: true); v.dockerOpen = true; return v }(),
         // 1.3 GiB short: the reserved part cut to free memory beside the reserve, in the warning tint.
@@ -206,6 +200,18 @@ extension Present {
         order("order-drag", "PCHOST AIRHOST MACBOOK", drag: true), order("order-none", nil),
         .init(name: "reserve-hosts", fixture: "idle", change: reserve(25).change, hosts: ["build-host", "old-host", "test-host"]),
     ]
+
+    /// Each job's footprint, need and what it asked for, and what is free beside them.
+    private static func compressed(_ name: String, free: Int, _ jobs: [String: (footprint: Int, need: Int, asked: Int)]) -> Variant {
+        .init(name: name, fixture: "v2-busy", change: {
+            edit(&$0, "mem") { $0.merge(["headroom_mib": 14070, "room_mib": free, "free_mib": free, "reserved_mib": jobs.values.map(\.need).reduce(0, +)]) { $1 } }
+            edit(&$0, "holds") { h in
+                guard let j = jobs[h["label"] as? String ?? ""] else { return }
+                h.merge(["footprint_mib": j.footprint, "need_mib": j.need, "asked_mib": j.asked]) { $1 }
+                if h["target_mib"] != nil { h["target_mib"] = 2304 }
+            }
+        }, outside: true, compressed: true)
+    }
 
     private static func order(_ name: String, _ pool: String?, drag: Bool = false) -> Variant {
         .init(name: name, fixture: "idle", change: { $0["cpus"] = 12 }, seed: { s in

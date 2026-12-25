@@ -3,7 +3,7 @@ import Synchronization
 import Testing
 @testable import RobosledKit
 
-private let release = RobosledBinary(url: URL(filePath: "/bin/sh"), version: Version(0, 9, 0))
+private let release = RobosledBinary(url: URL(filePath: "/bin/sh"), version: Version(1, 0, 0))
 
 private func reading(_ change: ((inout [String: Any]) -> Void)? = nil) throws -> DockerReading {
     interpretDocker(RunResult(exitCode: 0, stdout: try Fixture.data("docker-ok.json", change)))
@@ -354,7 +354,7 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
     private func binary() throws -> (RobosledBinary, URL) {
         let url = FileManager.default.temporaryDirectory.appending(path: "robosled-docker-\(UUID().uuidString)")
         try Data("x".utf8).write(to: url)
-        return (RobosledBinary(url: url, version: Version(0, 8, 0)), url)
+        return (RobosledBinary(url: url, version: Version(1, 0, 0)), url)
     }
 
     // Mutation: forget the refusal after one read; the next ask runs again, red.

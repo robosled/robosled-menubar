@@ -335,4 +335,11 @@ private final class FakePool: Sendable {
         hand.send((.leftMouseDown, 5))
         #expect(store.machineDrag == nil)
     }
+
+    // The note below the machines is two lines in the popover, 400 wide with 14 on each side.
+    // Mutation: a longer sentence, "unless you let their command go elsewhere"; three lines, red.
+    @Test func theNoteBelowTheMachinesIsTwoLines() {
+        let height = { (s: String) in NSHostingView(rootView: Text(s).font(.caption).fixedSize(horizontal: false, vertical: true).frame(width: 372)).fittingSize.height }
+        #expect(height(MachinesSection.note) == height("one\ntwo"))
+    }
 }

@@ -87,10 +87,13 @@ gives no compressed or swapped memory.
 
 With [shuntman](https://github.com/shuntman/shuntman) on this Mac, drag the machines of the popover,
 or use Move up and Move down in a row's menu, into the order CI jobs go to them: a new job goes to the
-first one that is awake and has room. Awake is what shuntman's pool sees, not `ssh`. A machine that is
-asleep or off is grey below a line, with the place it returns to; a drop stores the list as shown, so
-it then comes after the awake ones. Without shuntman, or with one too old to list the pool's machines,
-nothing can be dragged.
+first one that is awake, has room and can run it, so a job tied to an architecture goes to the first
+machine of that one. Other runs stay where they start, unless you let their command
+[run on your other machines](https://github.com/robosled/robosled#run-on-your-other-machines-a-peer-pool-over-ssh);
+of several that would take it, the first in this order gets it. Awake is what shuntman's pool sees,
+not `ssh`. A machine that is asleep or off is grey below a line, with the place it returns to; a drop
+stores the list as shown, so it then comes after the awake ones. Without shuntman, or with one too old
+to list the pool's machines, nothing can be dragged.
 
 Under each host in Settings, **Keep free** sets its reserve with `robosled memory <N>%` there. It
 counts the memory of the system robosled runs in (in WSL2 Linux's, not Windows'), holds back only
@@ -104,8 +107,7 @@ what your user there starts through robosled, and stops no running job. Each hos
 ## Requirements
 
 - macOS 26 or later, on Apple silicon.
-- robosled 0.8.0 or later. With an older robosled the app says so and shows what that release's
-  `status --json` gives.
+- robosled 1.0.0 or later.
 
 The app finds `robosled` in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and then on its
 own `PATH`. In Settings it can be pointed at another binary, and, for development, at another state
@@ -262,7 +264,7 @@ its compressed memory. See [the top of this README](#robosled-menubar).
 ### Does it work without robosled?
 
 No. The app is robosled's front end: it reads `robosled status --json` and acts through robosled's
-own commands. Install robosled first (`brew install robosled/tap/robosled`); the app needs 0.8.0 or
+own commands. Install robosled first (`brew install robosled/tap/robosled`); the app needs 1.0.0 or
 later. See [Requirements](#requirements).
 
 ### Does it show swap and compressed memory?

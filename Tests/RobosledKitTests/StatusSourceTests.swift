@@ -4,7 +4,7 @@ import Testing
 @testable import RobosledKit
 
 /// A file that exists, as the source reads no `robosled` it cannot `stat`; the fake runner never runs it.
-private let release = RobosledBinary(url: URL(filePath: "/bin/sh"), version: Version(0, 8, 0))
+private let release = RobosledBinary(url: URL(filePath: "/bin/sh"), version: Version(1, 0, 0))
 
 @Suite struct InterpretTests {
     @Test func aDocumentWithExit0HasNoNotice() throws {
@@ -103,7 +103,7 @@ private final class Scripted: Sendable {
     private let answers: Mutex<[RunResult]>
     private let delay: Duration
     let stats = Mutex((running: 0, most: 0, runs: 0))
-    let version = Mutex((line: "robosled 0.8.0 (protocol formats: 2)", runs: 0))
+    let version = Mutex((line: "robosled 1.0.0 (protocol formats: 2)", runs: 0))
 
     init(_ answers: [RunResult], delay: Duration = .zero) {
         self.answers = Mutex(answers)
@@ -228,7 +228,7 @@ private final class Collected: Sendable {
     }
 
     // Mutation: keep the version by path alone (drop `k.stamp == stamp`); the robosled replaced at the same
-    // path keeps 0.8.0, red. Mutation: read the version on every poll (no `known`); `version` runs
+    // path keeps 1.0.0, red. Mutation: read the version on every poll (no `known`); `version` runs
     // once per poll, red.
     @Test func theVersionIsReadAgainOnlyWhenTheFileChanges() async throws {
         let dir = try temporaryDirectory()
@@ -237,13 +237,13 @@ private final class Collected: Sendable {
         try Data("#!/bin/sh\n".utf8).write(to: exe)
         let fake = Scripted([RunResult(exitCode: 0, stdout: try Fixture.data("status-idle.json"))])
         let source = fake.source { exe }
-        for _ in 0..<3 { #expect(await source.read().binary?.version == Version(0, 8, 0)) }
+        for _ in 0..<3 { #expect(await source.read().binary?.version == Version(1, 0, 0)) }
         #expect(fake.version.withLock { $0.runs } == 1)
-        try Data("#!/bin/sh\n# 0.8.1\n".utf8).write(to: next)
+        try Data("#!/bin/sh\n# 1.0.1\n".utf8).write(to: next)
         _ = try FileManager.default.replaceItemAt(exe, withItemAt: next)
-        fake.version.withLock { $0.line = "robosled 0.8.1 (protocol formats: 2)" }
-        #expect(await source.read().binary?.version == Version(0, 8, 1))
-        #expect(await source.read().binary?.version == Version(0, 8, 1))
+        fake.version.withLock { $0.line = "robosled 1.0.1 (protocol formats: 2)" }
+        #expect(await source.read().binary?.version == Version(1, 0, 1))
+        #expect(await source.read().binary?.version == Version(1, 0, 1))
         #expect(fake.version.withLock { $0.runs } == 2)
     }
 
@@ -256,8 +256,8 @@ private final class Collected: Sendable {
     }
 
     // Mutation: leave the modification time out of `FileStamp`; the file rewritten at its own size
-    // keeps 0.8.0, red. Mutation: leave the size out; the file rewritten under its old time keeps
-    // 0.8.1, red. Mutation: compare path and version alone in `located` (the stamp out of the
+    // keeps 1.0.0, red. Mutation: leave the size out; the file rewritten under its old time keeps
+    // 1.0.1, red. Mutation: compare path and version alone in `located` (the stamp out of the
     // binary's equality); the file rewritten with the same version logs nothing, red.
     @Test func aRobosledOverwrittenInPlaceIsReadAgainAndLoggedAsChanged() async throws {
         let dir = try temporaryDirectory()
@@ -278,13 +278,13 @@ private final class Collected: Sendable {
             try FileManager.default.setAttributes([.modificationDate: later], ofItemAtPath: exe.path)
             fake.version.withLock { $0.line = "robosled \(version) (protocol formats: 2)" }
         }
-        try overwrite("#!/bin/sh\n# 2\n", "0.8.1")
+        try overwrite("#!/bin/sh\n# 2\n", "1.0.1")
         #expect(FileID(exe) == inode)
-        #expect(log.located(await source.read().binary)?.text == "robosled changed: \(exe.path), version 0.8.1")
-        try overwrite("#!/bin/sh\n# 33\n", "0.8.2")
-        #expect(log.located(await source.read().binary)?.text == "robosled changed: \(exe.path), version 0.8.2")
-        try overwrite("#!/bin/sh\n# 444\n", "0.8.2")
-        #expect(log.located(await source.read().binary)?.text == "robosled changed: \(exe.path), version 0.8.2")
+        #expect(log.located(await source.read().binary)?.text == "robosled changed: \(exe.path), version 1.0.1")
+        try overwrite("#!/bin/sh\n# 33\n", "1.0.2")
+        #expect(log.located(await source.read().binary)?.text == "robosled changed: \(exe.path), version 1.0.2")
+        try overwrite("#!/bin/sh\n# 444\n", "1.0.2")
+        #expect(log.located(await source.read().binary)?.text == "robosled changed: \(exe.path), version 1.0.2")
         #expect(log.located(await source.read().binary) == nil)
         #expect(fake.version.withLock { $0.runs } == 4)
     }

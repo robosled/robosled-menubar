@@ -120,6 +120,9 @@ extension Store {
 /// At the bottom of the popover: one miniature per machine; a click shows that machine, and a drag
 /// puts the awake ones in the order CI jobs go to them.
 struct MachinesSection: View {
+    /// "Can run it": a job tied to an architecture goes to the first machine of that one. "Let them":
+    /// a label with `where` in robosled's `needs.toml`, or `--where auto`.
+    static let note = "A new CI job goes to the first machine that is awake, has room and can run it. Other runs stay where they start, unless you let them go elsewhere."
     let store: Store
 
     var body: some View {
@@ -139,7 +142,7 @@ struct MachinesSection: View {
                 ForEach(rest) { MiniatureView(row: $0, inset: pool != nil && awake.count > 1 ? 28 : 14, open: open).opacity($0.asleep == nil ? 1 : 0.7) }
                 Group {
                     if let failure = store.poolReader.failure { Label(failure.text, systemImage: "exclamationmark.triangle").lineLimit(1) }
-                    if pool != nil { Text("New CI jobs go to the first machine that is awake and has room. Jobs tied to macOS or arm64, and runs started by hand, stay where they are.") }
+                    if pool != nil { Text(Self.note) }
                 }
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 5)
             }
