@@ -104,8 +104,7 @@ what your user there starts through robosled, and stops no running job. Each hos
 ## Requirements
 
 - macOS 26 or later, on Apple silicon.
-- robosled 0.8.0 or later. With an older robosled the app says so and shows what that release's
-  `status --json` gives.
+- robosled 1.0.0 or later.
 
 The app finds `robosled` in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and then on its
 own `PATH`. In Settings it can be pointed at another binary, and, for development, at another state
@@ -262,7 +261,7 @@ its compressed memory. See [the top of this README](#robosled-menubar).
 ### Does it work without robosled?
 
 No. The app is robosled's front end: it reads `robosled status --json` and acts through robosled's
-own commands. Install robosled first (`brew install robosled/tap/robosled`); the app needs 0.8.0 or
+own commands. Install robosled first (`brew install robosled/tap/robosled`); the app needs 1.0.0 or
 later. See [Requirements](#requirements).
 
 ### Does it show swap and compressed memory?

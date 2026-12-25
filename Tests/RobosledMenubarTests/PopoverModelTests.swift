@@ -59,7 +59,7 @@ final class FakeRobosled: Sendable {
     @MainActor func store(table: (any ProcessTable)? = nil, apps: @escaping @Sendable () -> [any RunningApp] = { [] }) -> Store {
         let runner = Runner { [self] _, args, _, _ in
             switch args.first {
-            case "version": return RunResult(exitCode: 0, stdout: Data("robosled 0.14.0 (protocol formats: 2)".utf8))
+            case "version": return RunResult(exitCode: 0, stdout: Data("robosled 1.0.0 (protocol formats: 2)".utf8))
             case "status" where args.contains("--docker"): return docker.withLock { $0 }.map { RunResult(exitCode: 0, stdout: $0) } ?? RunResult(exitCode: 64)
             case "status": return RunResult(exitCode: 0, stdout: doc.withLock { try! JSONSerialization.data(withJSONObject: $0) })
             case "report": return RunResult(exitCode: 1)
@@ -267,5 +267,24 @@ private struct Screen: ScreenFrames {
         #expect(abs(least - ideal) <= 0.5)
         #expect(least > header + 0.5)
         return ideal
+    }
+}
+
+@MainActor @Suite struct CompressedVariantTests {
+    // What `--present` draws of a Mac that compresses heavily: the compressor inside the outside part,
+    // and larger than it. The parts fill the machine and agree with the jobs, so no
+    // bar is drawn that no Mac shows. Mutation: the jobs of `compressed` in both; the second is not
+    // cut, red. Mutation: a job's footprint, or what is free, that does not add up; red.
+    @Test(arguments: [("compressed", 28032, false), ("compressed-cut", 10240, true)])
+    func theCompressorIsCutInOneAlone(name: String, outside: Int64, cut: Bool) throws {
+        let v = try #require(Present.variants.first { $0.name == name })
+        var raw = try JSONSerialization.jsonObject(with: Data(contentsOf: FakeRobosled.fixtures.appending(path: "status-\(v.fixture).json"))) as! [String: Any]
+        v.change?(&raw)
+        let doc = try StatusDocument.decode(JSONSerialization.data(withJSONObject: raw)), bar = try #require(MemoryBar(doc))
+        #expect(bar.segments.first { $0.kind == .outside }?.mib == outside)
+        #expect(bar.segments.map(\.mib).reduce(0, +) == doc.mem?.machineMiB)
+        #expect(bar.segments.first { $0.kind == .reserved }?.mib == doc.holds.map { $0.needMiB - $0.footprintMiB }.reduce(0, +))
+        let list = try #require(OutsideScan(table: FixtureProcesses(compressed: v.compressed), apps: { [] }).scan(holds: doc.holds, tickets: doc.tickets, dockerVMPresent: false))
+        #expect(list.compressedLegend(outsideMiB: outside)?.hasSuffix("not all of it outside") == cut)
     }
 }

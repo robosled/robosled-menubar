@@ -18,10 +18,10 @@ package struct Version: Comparable, Sendable, CustomStringConvertible {
 
     package static let development = Version(0, 0, 0, isDevelopment: true)
 
-    /// The oldest robosled whose `status --json` has every key the app reads.
-    package static let minimum = Version(0, 8, 0)
+    /// The oldest supported: robosled's first release. What `status --json` gained since is optional.
+    package static let minimum = Version(1, 0, 0)
 
-    /// `0.8.0`; a suffix after `-` or `+` is ignored, except that any `0.0.0` is a development build.
+    /// `1.0.0`; a suffix after `-` or `+` is ignored, except that any `0.0.0` is a development build.
     package init?(_ text: String) {
         let core = text.prefix { $0 != "-" && $0 != "+" }
         let parts = core.split(separator: ".", omittingEmptySubsequences: false)

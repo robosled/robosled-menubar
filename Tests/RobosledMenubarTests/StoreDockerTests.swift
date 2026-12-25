@@ -16,7 +16,7 @@ import Testing
     private func store(asked: Count, clock: TestClock = TestClock(Date(timeIntervalSince1970: 1_000_000))) -> Store {
         let runner = Runner { _, args, _, _ in
             switch args.first {
-            case "version": return RunResult(exitCode: 0, stdout: Data("robosled 0.8.0 (protocol formats: 2)".utf8))
+            case "version": return RunResult(exitCode: 0, stdout: Data("robosled 1.0.0 (protocol formats: 2)".utf8))
             case "status" where args.contains("--docker"):
                 asked.add()
                 return RunResult(exitCode: 0, stdout: Data(#"{"schema":1,"docker":{"state":"other_engine","reason":"","vm":{"mem_mib":null,"identified":false,"footprint_mib":null},"free_est_mib":null,"containers":[]}}"#.utf8))

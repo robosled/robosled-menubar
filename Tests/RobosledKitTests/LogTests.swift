@@ -28,7 +28,7 @@ import Testing
     @Test func noticesOnlyReadingsInARowSayOnlyTheirNotices() {
         var t = LogTransitions()
         #expect([[.schema(2)], [.schema(2), .tooOld], [.tooOld], [.tooOld]].map { said(t.reading(.notices($0))) } == [
-            ["status: notices only", "notice: schema 2"], ["notice: robosled older than 0.8.0"], ["notice cleared: schema 2"], [],
+            ["status: notices only", "notice: schema 2"], ["notice: robosled older than 1.0.0"], ["notice cleared: schema 2"], [],
         ])
     }
 
@@ -38,7 +38,7 @@ import Testing
         let doc = try StatusDocument.decode(Fixture.data("status-queue.json"))
         var t = LogTransitions()
         _ = t.reading(.document(doc, []))
-        #expect(said(t.reading(.document(doc, [.degraded("a\u{202E}b"), .tooOld]))) == [#"notice: degraded: a\u{202E}b"#, "notice: robosled older than 0.8.0"])
+        #expect(said(t.reading(.document(doc, [.degraded("a\u{202E}b"), .tooOld]))) == [#"notice: degraded: a\u{202E}b"#, "notice: robosled older than 1.0.0"])
         let late = "problem: robosled status did not answer in time"
         #expect(said(t.reading(.problem(.timedOut))) == ["!status: document -> \(late)"])
         #expect(said(t.reading(.document(doc, [.tooOld]))) == ["status: \(late) -> document", #"notice cleared: degraded: a\u{202E}b"#])
@@ -46,11 +46,11 @@ import Testing
 
     // Mutation: drop `guard b != binary` (a line every look); red. Mutation: "found" for a change; red.
     @Test func theBinaryIsLoggedWhenFoundChangedOrLost() {
-        let a = RobosledBinary(url: URL(filePath: "/opt/a/robosled"), version: Version(0, 8, 0))
+        let a = RobosledBinary(url: URL(filePath: "/opt/a/robosled"), version: Version(1, 0, 0))
         let b = RobosledBinary(url: URL(filePath: "/opt/b/robosled"), version: .development)
         var t = LogTransitions()
         #expect([nil, a, a, b, nil, nil].map { t.located($0).map { said([$0]) } } == [
-            nil, ["robosled found: /opt/a/robosled, version 0.8.0"], nil,
+            nil, ["robosled found: /opt/a/robosled, version 1.0.0"], nil,
             ["robosled changed: /opt/b/robosled, version development build"], ["!robosled lost at /opt/b/robosled"], nil,
         ])
     }

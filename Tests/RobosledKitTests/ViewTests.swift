@@ -276,7 +276,7 @@ private func document(_ name: String, _ change: ((inout [String: Any]) -> Void)?
     // Mutation: leave the format error out of its sentence; red.
     // Mutation: say "newer than this app" for every other schema; schema 0, red.
     @Test func theNotices() throws {
-        #expect(Words.notice(.tooOld).header == "Update robosled to 0.8.0 or later")
+        #expect(Words.notice(.tooOld).header == "Update robosled to 1.0.0 or later")
         #expect(Words.notice(.degraded("lock\u{202E}txt")).header == "robosled is degraded: lock\\u{202E}txt")
         #expect(Words.notice(.configError("bad\nline")).header == "robosled's configuration has a problem: bad\\u{000A}line")
         let format = "This robosled does not understand the state directory's format: update or repair robosled"
@@ -350,7 +350,7 @@ private func document(_ name: String, _ change: ((inout [String: Any]) -> Void)?
         #expect(Words.problem(.stateUnreadable).state == "robosled cannot read its state")
         #expect(Words.problem(.stateUnreadable).fix.contains("robosled doctor"))
         #expect(Words.problem(.failed(exitCode: 70)).state == "robosled status failed with exit status 70")
-        #expect(Words.problem(.notFound).fix == "Install robosled 0.8.0 or later with brew install robosled/tap/robosled, "
+        #expect(Words.problem(.notFound).fix == "Install robosled 1.0.0 or later with brew install robosled/tap/robosled, "
             + "or put it in ~/.local/bin, /opt/homebrew/bin or /usr/local/bin.")
     }
 
