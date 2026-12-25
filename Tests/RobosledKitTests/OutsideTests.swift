@@ -181,6 +181,16 @@ private let dockerProcesses = [
     }
 }
 
+@Suite struct OutsideDockerRowTests {
+    // The app is listed, and no process of Docker's is in the table: no row of 0 GiB offers to quit it.
+    // Mutation: list Docker Desktop whatever the table has; red. Mutation: ask for the app's own
+    // process, not its backend's too; the second has no row, red.
+    @Test func dockerHasARowOnlyWithAProcess() throws {
+        #expect(try scan([p(900, 1, 12, 700, "node")], [dockerApp()]).rows.isEmpty)
+        #expect(try scan([dockerProcesses[1]], [dockerApp()]).rows.map(\.mib) == [300])
+    }
+}
+
 @Suite struct OutsideShortfallTests {
     private func short(_ need: Int64, room: Int64) throws -> StatusDocument {
         try busy { raw in
@@ -268,6 +278,8 @@ private let dockerProcesses = [
         #expect(c.inTop(nil) && c.inTop(300) && !c.inTop(400))
         let small = try #require(c.other(outsideMiB: segment))
         #expect(small.rows.map(\.name) == ["Chat", "Mail"] && !small.yours && small.systemMiB == 0 && small.systemName == "System and other users")
+        // Mutation: say it of a drawn zone, or never; red.
+        #expect(try #require(c.other(outsideMiB: 39000)).detail == "in RAM 1.8 · not drawn in the bar")
         #expect(small.mib == 2400 && small.ramMiB == 1800 && small.detail == "in RAM 1.8")
         let wide = try #require(c.other(outsideMiB: 50000))
         #expect(wide.systemMiB == 8577 && wide.mib == 2400 + 8577 && wide.ramMiB == 1800 + 8577)
@@ -406,10 +418,14 @@ private let dockerProcesses = [
     // The live table on this Mac: with swap in use, some own process has compressed memory, or
     // the check is skipped.
     // Mutation: return 0 from `DarwinProcessTable.compressed`; red where swap is used.
+    // Mutation: read another field for the parent or the user, or no size; red.
     @Test func theLiveTableReadsOwnCompressedMemory() throws {
         let table = DarwinProcessTable()
         let procs = try #require(table.list())
-        #expect(procs.contains { $0.pid == getpid() })
+        let me = try #require(procs.first { $0.pid == getpid() })
+        #expect(me.ppid == getppid() && me.uid == getuid() && me.coalition != nil)
+        let machine = Int64(ProcessInfo.processInfo.physicalMemory)
+        #expect((1...machine).contains(me.footprint) && (1...machine).contains(me.resident))
         if (table.memory().swapMiB ?? 0) > 0 { #expect(procs.contains { $0.uid == getuid() && $0.compressed > 0 }) }
     }
 

@@ -54,7 +54,8 @@ private func facts(_ exe: URL, startS: Int64 = admittedS, arguments: [String] = 
 }
 
 @Suite(.timeLimit(.minutes(1))) struct StopTests {
-    private let b = try! Binary()
+    private let b: Binary
+    init() throws { b = try Binary() }
 
     // Mutation: return `.ready` for a missing hold (skip the lookup); nothing is gone, red.
     @Test func aHoldThatEndedIsGoneAndNothingIsSignalled() async throws {
@@ -188,7 +189,8 @@ private final class Click: Sendable {
 
 /// The R5 order: check, ask, check again, compare with what was shown, read the facts, send.
 @Suite(.timeLimit(.minutes(1))) struct StopOrderTests {
-    private let b = try! Binary()
+    private let b: Binary
+    init() throws { b = try Binary() }
 
     // Mutation: check again before asking (the second `prepareStop` above `ask`); the question
     // comes after two `status` runs, red. Mutation: skip the second check (`let checked = shown`);
@@ -321,7 +323,8 @@ private final class Click: Sendable {
 }
 
 @Suite(.timeLimit(.minutes(1))) struct CancelTests {
-    private let b = try! Binary()
+    private let b: Binary
+    init() throws { b = try Binary() }
 
     private let id = "01794508102858434000-0000092767-000001"
     private var cid: RobosledID { RobosledID(id)! }
