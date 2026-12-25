@@ -156,8 +156,9 @@ final class Updater {
                 said.append(byHand(c, robosledAt: robosledAt))
                 continue
             }
+            let command = "brew upgrade \(c.brewKind) \(c.tapName)"
             guard let before = await Brew.installed(c, brew: brew, runner: runner) else {
-                said.append(Said(component: c, text: "Homebrew did not say which \(c.title) it has installed. To update it, run in Terminal:", command: "brew upgrade \(c.brewKind) \(c.tapName)"))
+                said.append(Said(component: c, text: "Homebrew did not say which \(c.title) it has installed. To update it, run in Terminal:", command: command))
                 continue
             }
             guard !before.isEmpty else {
@@ -186,7 +187,7 @@ final class Updater {
                 said.append(Said(component: c, text: "Homebrew has no newer \(c.title) than \(before) yet. It reads its taps about once a day; to read them now, run this in Terminal, then press Update again:", command: "brew update"))
                 Log.actions.say("brew upgrade \(c.tapName): still \(before)", failure: true)
             } else if run.isCancelled {
-                said.append(Said(component: c, text: "Stopped brew upgrade \(c.brewName). It may be half done: press Update to run it again."))
+                said.append(Said(component: c, text: "Stopped brew upgrade \(c.brewName). It may be half done: press Update to run it again. If that does not help, run in Terminal:", command: command))
                 Log.actions.say("brew upgrade \(c.tapName) stopped, as asked")
             } else {
                 // brew's own words are in the log; on stderr is only why `sh` could not open it.

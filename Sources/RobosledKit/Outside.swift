@@ -143,7 +143,8 @@ package struct OutsideScan {
         let vm = findsDockerVM && !dockerVMPresent ? Self.dockerVM(procs.filter { !jobs.contains($0.pid) }, coalitions: dockerCoalitions) : nil
         // Each app's group: its coalition, or where that cannot be read, its tree.
         var members: [Key: [any RunningApp]] = [:]
-        if let dockerApp { members[dockerCoalitions.isEmpty ? .tree(dockerApp.processIdentifier) : .docker] = [dockerApp] }
+        // Without a process in the table there is nothing to size, as for the other apps.
+        if let dockerApp, byPID[dockerApp.processIdentifier] != nil || !dockerCoalitions.isEmpty { members[dockerCoalitions.isEmpty ? .tree(dockerApp.processIdentifier) : .docker] = [dockerApp] }
         for app in apps where app.isRegular && app !== dockerApp {
             guard let p = byPID[app.processIdentifier] else { continue }
             let key = p.coalition.map { dockerCoalitions.contains($0) ? Key.docker : .coalition($0) } ?? .tree(p.pid)
@@ -268,8 +269,10 @@ package struct OutsideList {
         package let systemMiB: Int64
         package let systemName: String
         package let mib: Int64, ramMiB: Int64, compressedMiB: Int64
+        /// The bar has its zone: the largest and the compressor leave it room in the outside part.
+        package let drawn: Bool
 
-        package var detail: String { OutsideList.detail(ramMiB: ramMiB, compressedMiB: compressedMiB) }
+        package var detail: String { OutsideList.detail(ramMiB: ramMiB, compressedMiB: compressedMiB) + (drawn ? "" : " · not drawn in the bar") }
 
         /// "3 more apps, your other processes and system and other users".
         package var parts: String {
@@ -343,8 +346,12 @@ package struct OutsideList {
         guard !apps.isEmpty || mine || system > 0 else { return nil }
         let sum = { (f: (Row) -> Int64, y: Int64) in apps.reduce(0) { $0 + f($1) } + (mine ? y : 0) }
         return Other(rows: apps, yours: mine, systemMiB: system, systemName: name, mib: sum(\.mib, yours.mib) + system,
-                     ramMiB: sum(\.ramMiB, yours.ramMiB) + system, compressedMiB: sum(\.compressedMiB, yours.compressedMiB))
+                     ramMiB: sum(\.ramMiB, yours.ramMiB) + system, compressedMiB: sum(\.compressedMiB, yours.compressedMiB),
+                     drawn: top.reduce(0) { $0 + $1.mib } < roomMiB(outsideMiB))
     }
+
+    /// The outside part less the compressor's zone.
+    private func roomMiB(_ outsideMiB: Int64) -> Int64 { max(0, outsideMiB) - min(max(0, system.compressor?.occupiedMiB ?? 0), max(0, outsideMiB)) }
 
     /// The bar's outside part by what it is made of: the `Zone.named` largest rows by memory in RAM,
     /// the person's other processes among them (`pid` nil), largest first; Other, what is left of
@@ -354,8 +361,8 @@ package struct OutsideList {
     /// keeps its size, cut to the part.
     package func zones(outsideMiB: Int64) -> (zones: [Zone], restMiB: Int64) {
         let (part, g) = (max(0, outsideMiB), Formatting.gib)
-        let compressor = min(max(0, system.compressor?.occupiedMiB ?? 0), part)
-        let (sum, room) = (top.reduce(0) { $0 + $1.mib }, part - compressor)
+        let (sum, room) = (top.reduce(0) { $0 + $1.mib }, roomMiB(outsideMiB))
+        let compressor = part - room
         var zones = top.map { z in
             Zone(name: z.name, mib: sum > room ? Int64(Double(z.mib) * Double(room) / Double(sum)) : z.mib, pid: z.pid,
                  hover: "\(z.name): \(g(z.mib)) in RAM" + (sum > room ? "\ndrawn scaled to fit the bar" : ""))

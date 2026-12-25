@@ -6,8 +6,8 @@ import Testing
 
 /// GitHub stubbed at the fetch, `brew` a real executable the real runner starts: a script in a
 /// directory of its own that records every call, answers `list` with the version in `has-NAME`,
-/// and on `upgrade` says so on stdout, exits with `upgrade-exit` and, after a success, writes
-/// `upgrade-to` there.
+/// and on `upgrade` says so on stdout, exits with `upgrade-exit` and, after a success, or before it
+/// hangs with `early`, writes `upgrade-to` there.
 private final class UpdateRig: Sendable {
     let dir: URL
     let fetches = Mutex<[URL]>([])
@@ -43,6 +43,7 @@ private final class UpdateRig: Sendable {
                 echo "$name $(cat "$d/has-$name")"; exit 0 ;;
             upgrade)
                 echo "==> Upgrading $name"
+                [ -f "$d/early" ] && cp "$d/upgrade-to" "$d/has-$name"
                 [ -s "$d/hangs" ] && trap : INT # goes on once its child has ended
                 [ -f "$d/hangs" ] && sh -c 'echo downloading; exec sleep 100'
                 code=$(cat "$d/upgrade-exit")
@@ -475,12 +476,29 @@ private final class UpdateRig: Sendable {
         updater.stop()
         #expect(!updater.canStop && updater.progress == "Stopping brew…")
         await update.value
-        #expect(updater.said.map(\.text) == ["Stopped brew upgrade robosled. It may be half done: press Update to run it again.",
+        #expect(updater.said.map(\.text) == ["Stopped brew upgrade robosled. It may be half done: press Update to run it again. If that does not help, run in Terminal:",
                                               "The menu bar was not updated: press Update for it."])
+        #expect(updater.said.map(\.command) == ["brew upgrade --formula robosled/tap/robosled", nil])
         #expect(updater.progress == nil && rig.calls.filter { $0.hasPrefix("upgrade") }.count == 1)
         try FileManager.default.removeItem(at: hangs)
         await updater.update()
         #expect(updater.said.first?.text == "Updated robosled to 2.0.0.")
+    }
+
+    // † A brew that Stop ends with the new version listed already may have left it half done: it is
+    // no update. The menu bar is up to date here, so nothing is said of it.
+    // Mutation: take the version alone for an update (drop `r.exitCode == 0`); red.
+    // Mutation: say the menu bar was not updated whatever was offered; red.
+    @Test func aStoppedUpgradeIsNoUpdateWhateverBrewLists() async throws {
+        let rig = try UpdateRig(menubar: "v0.4.0", brewHas: ["robosled": "1.0.0"])
+        for flag in ["early", "hangs"] { try Data().write(to: rig.dir.appending(path: "bin/\(flag)")) }
+        let updater = await rig.updater { _ in true }
+        await updater.check()
+        let update = Task { await updater.update() }
+        await waitFor("brew's child") { (try? String(contentsOf: rig.log, encoding: .utf8))?.hasSuffix("downloading\n") == true }
+        updater.stop()
+        await update.value
+        #expect(updater.said.count == 1 && updater.said[0].text.hasPrefix("Stopped brew upgrade robosled."))
     }
 
     // † A brew that takes the interrupt and still finishes its upgrade, as it may between two steps.
