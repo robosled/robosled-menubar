@@ -1,3 +1,4 @@
+import AppKit
 import RobosledKit
 import SwiftUI
 
@@ -20,30 +21,89 @@ extension Store {
     }
 }
 
-/// At the bottom of the popover: one miniature per machine; a click shows that machine.
+/// A machine of the popover's list: this Mac, a host of Settings, or one the CI pool alone knows.
+struct MachineRow: Identifiable {
+    let id: String
+    let host: String?
+    /// One the pool alone knows has no detail to open.
+    var opens = true
+    let mini: Miniature
+    /// Its name in the pool, once known.
+    let name: String?
+    /// Asleep: why it is grey, in place of its figures.
+    var asleep: String?, tag: String?
+    var line: String { asleep ?? mini.line }
+}
+
+extension Store {
+    /// The awake machines in the pool's order, then the others: the sleeping ones, and those with no
+    /// pool. Without a pool, every one in Settings' order.
+    var machineRows: (awake: [MachineRow], rest: [MachineRow]) {
+        let pool = poolReader.shown
+        var rows = miniatures.map { MachineRow(id: $0.host ?? "This Mac", host: $0.host, mini: $0.mini, name: $0.host.map { hostReader.names[$0] } ?? pool?.here) }
+        guard let pool, !rows.isEmpty else { return (rows, []) }
+        let ranked = pool.machines.map { m in
+            var row = rows.firstIndex { $0.name == m.name }.map { rows.remove(at: $0) }
+                ?? MachineRow(id: m.name, host: nil, opens: false, mini: Miniature(name: m.name, document: nil, failure: "not in Settings", readAt: nil, triedAt: nil, now: now), name: m.name)
+            row.asleep = pool.asleep(m.name)
+            return row
+        }
+        for i in rows.indices where rows[i].name.map({ n in !ranked.contains { $0.name == n } }) == true { rows[i].tag = "no CI pool here" }
+        return (ranked.filter { $0.asleep == nil }, ranked.filter { $0.asleep != nil } + rows)
+    }
+}
+
+/// At the bottom of the popover: one miniature per machine; a click shows that machine, and a drag
+/// puts the awake ones in the order CI jobs go to them.
 struct MachinesSection: View {
     let store: Store
 
     var body: some View {
-        let minis = store.miniatures
-        if !minis.isEmpty {
+        let (awake, rest) = store.machineRows, pool = store.poolReader.shown
+        if !awake.isEmpty || !rest.isEmpty {
             Divider()
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Machines").font(.subheadline.weight(.semibold))
-                ForEach(Array(minis.enumerated()), id: \.offset) { _, item in
-                    Button { store.shownHost = item.host } label: { MiniatureView(mini: item.mini) }
-                        .buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Machines").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.bottom, 3)
+                ForEach(Array(awake.enumerated()), id: \.element.id) { i, row in
+                    if let pool, awake.count > 1 { ordered(row, i, awake.compactMap(\.name), pool) } else { MiniatureView(row: row, open: open) }
                 }
+                if !awake.isEmpty && !rest.isEmpty { Divider().padding(.horizontal, 14).padding(.vertical, 3) }
+                ForEach(rest) { MiniatureView(row: $0, open: open).opacity($0.asleep == nil ? 1 : 0.5) }
+                Group {
+                    if let failure = store.poolReader.failure { Label(failure, systemImage: "exclamationmark.triangle") }
+                    if pool != nil { Text("New CI jobs go to the first machine that is awake and has room. Jobs tied to macOS or arm64, and runs started by hand, stay where they are.") }
+                }
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 5)
             }
-            .padding(.horizontal, 14).padding(.vertical, 8)
+            .padding(.vertical, 8)
+            .onContinuousHover { _ in if store.machineDrag != nil, NSEvent.pressedMouseButtons == 0 { store.machineDrag = nil } }
         }
+    }
+
+    private func open(_ row: MachineRow) { if row.opens { store.shownHost = row.host } }
+
+    /// The awake row `i` of `names`: dragged, or moved from its menu.
+    private func ordered(_ row: MachineRow, _ i: Int, _ names: [String], _ pool: Pool) -> some View {
+        let move = { (from: Int, gap: Int) in
+            guard let order = pool.stored(moving: names[from], to: gap) else { return false }
+            Task { await store.poolReader.store(order) }
+            return true
+        }
+        return MiniatureView(row: row, movable: true, open: open)
+            .modifier(Reorders(store: store, drag: \.machineDrag, index: i, ids: names, movable: !store.poolReader.storing, drop: move))
+            .rowMenu((i > 0 ? [.moveUp] : []) + (i < names.count - 1 ? [.moveDown] : [])) { item in item.gap(i, of: names.count).map { _ = move(i, $0) } }
     }
 }
 
 private struct MiniatureView: View {
-    let mini: Miniature
+    let row: MachineRow
+    var movable = false
+    let open: (MachineRow) -> Void
+    @State private var hovering = false
+    @Environment(\.revealsRowActions) private var reveal
 
     var body: some View {
+        let mini = row.mini
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 if let level = mini.level {
@@ -51,15 +111,23 @@ private struct MiniatureView: View {
                     Text(level).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Text(mini.name).lineLimit(1).truncationMode(.middle)
+                if let tag = row.tag { Text(tag).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 Spacer(minLength: 6)
+                if movable && (hovering || reveal) { Image(systemName: "line.3.horizontal").font(.caption).foregroundStyle(.tertiary) }
                 if !mini.bar.isEmpty {
                     MemoryBarView(segments: MemoryModel.segments(mini.bar, machineMiB: mini.machineMiB, short: false, colors: []), hovered: nil)
                         .frame(width: 110, height: 6)
                 }
             }
-            Text(mini.line).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            Text(row.line).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         }
+        .padding(.horizontal, 14).padding(.vertical, 3)
         .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        // A Button would take the press a drag begins with.
+        .onTapGesture { open(row) }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(row.opens ? .isButton : [])
+        .accessibilityAction { open(row) }
     }
 }

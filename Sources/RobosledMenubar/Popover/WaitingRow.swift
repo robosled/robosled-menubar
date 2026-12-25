@@ -10,11 +10,9 @@ struct WaitingRowView: View {
     /// Closes the popover: a confirmation is a standard alert outside it.
     let dismiss: () -> Void
     @State private var hovering = false
-    @State private var height: CGFloat = 44
     @Environment(\.revealsRowActions) private var reveal
 
     var body: some View {
-        let gap = store.drag?.gap
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Text("\(row.position)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
@@ -45,14 +43,12 @@ struct WaitingRowView: View {
         .padding(.horizontal, 14)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        .overlay(alignment: .top) { if gap == index { InsertionLine() } }
-        .overlay(alignment: .bottom) { if gap == ids.count && index == ids.count - 1 { InsertionLine() } }
-        .draggable(if: row.movable) {
-            store.drag = (row.id, nil, false)
-            return NSItemProvider(object: row.id as NSString)
-        }
-        .onDrop(of: [.text], delegate: QueueDrop(index: index, height: height, ids: ids, store: store, host: row.host))
+        .modifier(Reorders(store: store, drag: \.drag, index: index, ids: ids, movable: row.movable) { from, gap in
+            guard let place = Store.place(gap: gap, moving: from, in: ids),
+                  let t = store.document(on: row.host)?.tickets.first(where: { $0.id == ids[from] }) else { return false }
+            Task { await store.move(t, to: place, host: row.host) }
+            return true
+        })
         .rowMenu(row.menu, perform)
     }
 
@@ -89,35 +85,54 @@ private struct InsertionLine: View {
     var body: some View { Capsule().fill(Color.accentColor).frame(height: 2).padding(.horizontal, 10).offset(y: -1) }
 }
 
-/// A drop on a waiting row: above its middle, the gap above it; below, the gap below it.
-private struct QueueDrop: DropDelegate {
-    let index: Int
-    let height: CGFloat
-    let ids: [String]
+/// A row of a list that dragging puts in another order: the insertion line in the gap under the
+/// pointer, and `drop` with the row dragged and the gap it was let go in.
+struct Reorders: ViewModifier {
     let store: Store
-    let host: String?
+    let drag: ReferenceWritableKeyPath<Store, (id: String, gap: Int?, start: Bool)?>
+    let index: Int
+    let ids: [String]
+    let movable: Bool
+    let drop: (Int, Int) -> Bool
+    @State private var height: CGFloat = 44
 
-    func validateDrop(info: DropInfo) -> Bool { store.drag != nil }
+    func body(content: Content) -> some View {
+        let gap = store[keyPath: drag]?.gap
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .overlay(alignment: .top) { if gap == index { InsertionLine() } }
+            .overlay(alignment: .bottom) { if gap == ids.count && index == ids.count - 1 { InsertionLine() } }
+            .draggable(if: movable) {
+                store[keyPath: drag] = (ids[index], nil, false)
+                return NSItemProvider(object: ids[index] as NSString)
+            }
+            .onDrop(of: [.text], delegate: RowDrop(row: self, height: height))
+    }
+}
+
+/// A drop on a row: above its middle, the gap above it; below, the gap below it.
+private struct RowDrop: DropDelegate {
+    let row: Reorders
+    let height: CGFloat
+
+    func validateDrop(info: DropInfo) -> Bool { row.store[keyPath: row.drag] != nil }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        store.drag?.gap = gap(info)
+        row.store[keyPath: row.drag]?.gap = gap(info)
         return DropProposal(operation: .move)
     }
 
     func dropExited(info: DropInfo) {
-        if let g = store.drag?.gap, g == index || g == index + 1 { store.drag?.gap = nil }
+        if let g = row.store[keyPath: row.drag]?.gap, g == row.index || g == row.index + 1 { row.store[keyPath: row.drag]?.gap = nil }
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        guard let drag = store.drag, let from = ids.firstIndex(of: drag.id) else { return false }
-        store.drag = nil
-        guard let place = Store.place(gap: gap(info), moving: from, in: ids),
-              let t = store.document(on: host)?.tickets.first(where: { $0.id == drag.id }) else { return false }
-        Task { await store.move(t, to: place, host: host) }
-        return true
+        guard let drag = row.store[keyPath: row.drag], let from = row.ids.firstIndex(of: drag.id) else { return false }
+        row.store[keyPath: row.drag] = nil
+        return row.drop(from, gap(info))
     }
 
-    private func gap(_ info: DropInfo) -> Int { info.location.y < height / 2 ? index : index + 1 }
+    private func gap(_ info: DropInfo) -> Int { info.location.y < height / 2 ? row.index : row.index + 1 }
 }
 
 private struct StartDrop: DropDelegate {

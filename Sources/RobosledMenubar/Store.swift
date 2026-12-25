@@ -38,6 +38,8 @@ final class Store {
     /// The waiting row being dragged, and the gap under the pointer: an insertion line there, or
     /// the "Start now" zone (`start`).
     var drag: (id: String, gap: Int?, start: Bool)?
+    /// The machine being dragged, by its name in the pool, as `drag`.
+    var machineDrag: (id: String, gap: Int?, start: Bool)?
     /// The watchdog's mode asked for, until a reading follows the call.
     var watchAsked: WatchAsk?
     /// The share of this Mac kept free for the person, from the last reading that gave it; kept
@@ -68,6 +70,8 @@ final class Store {
 
     @ObservationIgnored let feed: Feed
     let hostReader: HostReader
+    /// This Mac's CI pool, from shuntman.
+    let poolReader: PoolReader
     @ObservationIgnored private let reader = RecordReader()
     @ObservationIgnored private var source: StatusSource?
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -94,6 +98,7 @@ final class Store {
         chosenStateDir = defaults?.url(forKey: Self.stateDirKey)
         hostNames = defaults?.stringArray(forKey: Self.hostsKey) ?? []
         hostReader = HostReader(feed: feed)
+        poolReader = PoolReader(feed: feed)
         hostReader.set(hosts: hostNames)
     }
 
@@ -187,7 +192,7 @@ final class Store {
         let interval = StatusSource.interval(visible: !visible.isEmpty)
         if on { refreshReport() }
         if on, surface == .popover { checkHolds() }
-        if surface == .popover { scanWhileOpen(on) }
+        if surface == .popover { scanWhileOpen(on); poolReader.setOpen(on) }
         guard let source else { return }
         Task {
             await source.setInterval(interval)
