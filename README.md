@@ -238,7 +238,7 @@ the system's cut of a long line takes the name, not the facts. For robosled's ow
 
 ## How it compares
 
-As of 0.4.3 (December 2026):
+As of 0.5.0 (December 2026):
 
 - **Activity Monitor**, built into macOS, lists every process with its memory and compressed
   memory, and has CPU, energy, disk and network tabs. It does not know robosled's jobs: what waits
