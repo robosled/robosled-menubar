@@ -146,7 +146,11 @@ struct MachinesSection: View {
         let drag = store.machineDrag, lifted = drag.map { $0.from == i && !$0.cancelled } ?? false, shift = drag?.shift(i) ?? 0
         return MiniatureView(row: row, movable: true, inset: 28, open: open)
             .background {
-                if lifted { RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .windowBackgroundColor)).shadow(color: .black.opacity(0.3), radius: 4, y: 1).padding(.horizontal, 2) }
+                if lifted {
+                    let card = RoundedRectangle(cornerRadius: 6)
+                    card.fill(Color(nsColor: .windowBackgroundColor)).overlay { card.fill(.primary.opacity(0.08)).strokeBorder(.separator) }
+                        .shadow(color: .black.opacity(0.3), radius: 4, y: 1).padding(.horizontal, 4)
+                }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             .offset(y: shift)
@@ -191,7 +195,7 @@ private struct MiniatureView: View {
         }
         .padding(.leading, inset).padding(.trailing, 14).padding(.vertical, 3)
         .overlay(alignment: .leading) {
-            if movable { Image(systemName: "line.3.horizontal").foregroundStyle(.secondary).padding(.leading, 11).frame(width: inset, alignment: .leading).frame(maxHeight: .infinity).contentShape(Rectangle()).pointerStyle(.grabIdle) }
+            if movable { Image(systemName: "line.3.horizontal").font(.caption).foregroundStyle(.secondary).padding(.leading, 11).frame(width: inset, alignment: .leading).frame(maxHeight: .infinity).contentShape(Rectangle()).pointerStyle(.grabIdle) }
         }
         .contentShape(Rectangle())
         // A Button, which would take the press a drag begins with, but for its pressed look.
