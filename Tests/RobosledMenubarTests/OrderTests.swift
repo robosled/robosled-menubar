@@ -197,12 +197,13 @@ private final class FakePool: Sendable {
         #expect(takes(.leftMouseDown, []) && !takes(.leftMouseDown, .control) && !takes(.rightMouseDown, []) && !takes(.mouseMoved, []))
     }
 
-    // † The app is busy while a row is let go where it was and another is dragged: the second drag is
-    // that row's. Mutation: tell a press by SwiftUI's gesture; it is lost, or the first row moves, red.
-    @Test func aPressInAStallIsANewOne() async {
+    // † The app is busy while a row is let go where it was, or its release is lost, and another is
+    // dragged: the second drag is that row's. Mutation: tell a press by SwiftUI's gesture; it is lost,
+    // or the first row moves, red. Mutation: let a press leave what the last one held; red.
+    @Test(arguments: [NSEvent.EventType.leftMouseUp, .leftMouseDragged]) func aPressInAStallIsANewOne(last: NSEvent.EventType) async {
         let fake = FakePool(), store = await fake.store(), hand = Hand(store)
         await hand.drawn()
-        hand.send((.leftMouseDown, 0), (.leftMouseDragged, 0.3), (.leftMouseUp, 0), (.leftMouseDown, 1), (.leftMouseDragged, 1.5), (.leftMouseDragged, 2), (.leftMouseUp, 2))
+        hand.send((.leftMouseDown, 0), (.leftMouseDragged, 0.3), (last, 0), (.leftMouseDown, 1), (.leftMouseDragged, 1.5), (.leftMouseDragged, 2), (.leftMouseUp, 2))
         await waitFor("the order stored") { !store.poolReader.storing }
         #expect(store.machineDrag == nil && fake.calls.withLock { $0.filter { $0[0] == "order" } } == [["order", "PC", "PRO", "AIR"]])
         hand.send((.leftMouseDown, 0), (.leftMouseUp, 0))
