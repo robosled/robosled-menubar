@@ -4,17 +4,41 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.5.0 (2026-12-25)
+
+For all of it, robosled 1.1.0 is needed on this Mac and on the machines in Settings, and shuntman
+1.1.0 for the order of the machines. With older ones the app works, without what needs them.
 
 ### Added
 
-- Keep free, a slider under each host in Settings, Machines: sets that machine's reserve with
-  `robosled memory <N>%` over `ssh`. The hosts are now read while Settings is visible too, and
-  the custom reserve's tip on another machine names that machine's slider, not this Mac's.
-- Machines: each line and each host in Settings says how many threads the machine has, from a robosled
-  whose `status --json` gives `cpus`.
 - Machines: with shuntman on this Mac, drag the machines into the order CI jobs go to them, or use
-  Move up and Move down. This Mac is one of them; those asleep are grey, with the place they return to.
+  Move up and Move down in a row's menu. This Mac is one of them. Those asleep or off are grey, with the
+  place they return to. The order is for CI jobs: other runs stay where they start, unless you let
+  them go elsewhere. This needs shuntman 1.1.0 here, and robosled 1.1.0 on each machine, which
+  gives the machine's name; one without it says "update robosled".
+- Keep free, a slider under each machine in Settings, sets that machine's reserve over `ssh`.
+- A run sent to another machine has a row under "On other machines", with the machine's name and the
+  time since. One that still looks for a machine stands under Waiting, and counts as waiting in the
+  menu bar icon and under Machines. Cancel, on both, needs robosled 1.1.0 on this Mac.
+- Each machine's line, and its name in Settings, says how many threads it has, from robosled 1.1.0 there.
+- The Docker block marks shuntman's CI containers and says what they take together. With the block
+  open, the VM's own part of the bar says its own figure under the pointer.
+
+### Changed
+
+- The app needs robosled 1.0.0 or later. It was 0.8.0.
+- With nothing running here and a run on another machine, the header says "No job on this machine",
+  not "Idle".
+- The machines in Settings are read while Settings is open too, not only the popover.
+
+### Fixed
+
+- On another machine's page, jobs this Mac has not seen have colours of their own. All had the first.
+- After a stopped update, the command to run in Terminal is shown, and stays until an update goes
+  through.
+- The outside list says when Other is not drawn in the bar.
+- Docker Desktop without a running process has no row of 0.0 GiB that offers to quit it.
+- The custom reserve's tip on another machine names that machine's slider, not this Mac's.
 
 ## v0.4.3 (2026-12-24)
 
