@@ -374,6 +374,28 @@ func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         #expect(rig.robosledCalls == ["memory 30%", "memory 40%"] && first.failure == nil)
     }
 
+    // The machine added again was read before the write ended: it is read once more at its end, after a
+    // read under way by then. Mutation: do not read it; red. Mutation: do not wait for the read under way; red.
+    @Test func aHostAddedAgainIsReadWhenTheOldWriteEnds() async throws {
+        let rig = try Rig()
+        let (store, first) = try await read(rig)
+        first.delay = .zero
+        rig.mode("slow")
+        store.hostReader.askReserve(30, on: "test-host")
+        await waitFor("the write") { rig.sshCalls.count == 3 }
+        store.hostNames = []
+        store.hostNames = ["test-host"]
+        rig.mode("slow2")
+        store.hostReader.read("test-host")
+        await waitFor("the read under way") { rig.sshCalls.count == 4 }
+        rig.advance(5)
+        rig.release()
+        await waitFor("the write's end") { rig.ended.withLock { $0 } == 3 }
+        rig.release("slow2")
+        await waitFor("the action's end") { !first.writing }
+        #expect(store.hostReader.machines["test-host"]?.due == rig.now.addingTimeInterval(30))
+    }
+
     // Settings alone reads the hosts, never their outside. Mutation: tie the loop to the popover;
     // no read follows, red at the time limit. Mutation: read the outside whatever is visible; red.
     @Test func settingsReadsTheHostsToo() async throws {

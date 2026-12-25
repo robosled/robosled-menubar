@@ -255,11 +255,12 @@ enum Present {
         do { original = try Data(contentsOf: fixtures.appending(path: "status-\(v.fixture).json")) } catch {
             fail("cannot read the fixture status-\(v.fixture).json in \(fixtures.path): \(error)")
         }
-        var stdout = original
+        var changed = original
         if let change = v.change, var raw = (try? JSONSerialization.jsonObject(with: original)) as? [String: Any] {
             change(&raw)
-            stdout = (try? JSONSerialization.data(withJSONObject: raw, options: [.sortedKeys])) ?? original
+            changed = (try? JSONSerialization.data(withJSONObject: raw, options: [.sortedKeys])) ?? original
         }
+        let stdout = changed
         let status = v.result?(stdout) ?? RunResult(exitCode: 0, stdout: stdout)
         let report = RunResult(exitCode: 0, stdout: (try? Data(contentsOf: fixtures.appending(path: "report.json"))) ?? Data())
         var telemetry = fixtures.appending(path: "telemetry-\(v.telemetry)", directoryHint: .isDirectory)
@@ -289,6 +290,7 @@ enum Present {
                 if host == "test-host" || pool.contains(where: { !$0.awake && $0.name == host.filter { $0 != "-" }.uppercased() }) { return RunResult(exitCode: 255, stderr: Data("ssh: connect to host \(host) port 22: Connection refused\n".utf8)) }
                 if host == "lab-host" { return RunResult(exitCode: 255, stderr: Data("lab-host: Permission denied (publickey,password).\n".utf8)) }
                 if host == "old-host" { return RunResult(exitCode: 0, stdout: original) }
+                if host == "shop-host", args.last?.hasSuffix(" status --json") == true { return RunResult(exitCode: 0, stdout: Data(String(decoding: stdout, as: UTF8.self).replacing("web-app", with: "shop").utf8)) }
                 if args.last == RemoteProcesses.command { return RunResult(exitCode: 0, stdout: Data(remotePS.utf8)) }
                 return args.last?.hasSuffix(" status --json") == true ? status : RunResult(exitCode: 0)
             default: return RunResult(exitCode: 64)
