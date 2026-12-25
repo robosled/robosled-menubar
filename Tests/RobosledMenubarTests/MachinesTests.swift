@@ -12,6 +12,8 @@ final class Rig: Sendable {
     private let clock = TestClock(Date(timeIntervalSince1970: 1_794_600_000))
     /// Each run's deadline instead of the app's, when set.
     let deadline = Mutex<Duration?>(nil)
+    /// How many runs have ended.
+    let ended = Mutex(0)
 
     init(fixture: String = "status-v2-busy.json") throws {
         let fm = FileManager.default
@@ -48,7 +50,8 @@ final class Rig: Sendable {
     /// `Runner.process` with the fakes' variables laid over the environment.
     var runner: Runner {
         Runner { exe, args, env, timeout in
-            await Runner.process.run(exe, args, environment: (env ?? [:]).merging(self.vars.withLock { $0 }) { $1 },
+            defer { self.ended.withLock { $0 += 1 } }
+            return await Runner.process.run(exe, args, environment: (env ?? [:]).merging(self.vars.withLock { $0 }) { $1 },
                                      timeout: self.deadline.withLock { $0 } ?? timeout)
         }
     }
@@ -188,6 +191,31 @@ private let remote = #"PATH="$PATH:/opt/homebrew/bin:$HOME/.local/bin"; robosled
     // A failed ps, then one that prints no uid first, then a good one, then another machine shown.
     // Mutation: keep the last list over a failed read; the list stays, red.
     // Mutation: no word for a first line that is not a uid (nil for both failures); red.
+    // A read held back while another machine is shown and this one again: it lands nowhere, though a
+    // newer read of the same host gave its list. Mutation: no `guard !Task.isCancelled`; the late
+    // answer's failure replaces the list, red.
+    @Test func aDroppedOutsideReadLandsNowhere() async throws {
+        let rig = try Rig()
+        let store = rig.store(hosts: ["test-host", "build-host"])
+        let (reader, outside) = (store.hostReader, { store.hostReader.machines["test-host"]?.outside })
+        await reader.readAll()
+        reader.shown = "test-host"
+        rig.mode("slow")
+        rig.ps("junk")
+        reader.readOutside("test-host")
+        await waitFor("the read held back") { rig.sshCalls.count == 3 }
+        reader.shown = "build-host"
+        reader.shown = "test-host"
+        rig.mode("")
+        rig.ps("")
+        reader.readOutside("test-host")
+        await waitFor("the newer read") { outside()?.list != nil }
+        rig.release()
+        await waitFor("the end of the first") { rig.ended.withLock { $0 } == 4 }
+        await reader.readAll() // the first's end is taken before this one's
+        #expect(outside()?.failure == nil && outside()?.list?.rows.map(\.name) == ["Probe"])
+    }
+
     // Mutation: keep the list when another machine is shown (no `dropOutside` in `shown`); red.
     @Test func aFailedOutsideReadSaysWhyAndDropsTheList() async throws {
         let rig = try Rig()

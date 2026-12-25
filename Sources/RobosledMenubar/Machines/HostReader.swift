@@ -33,6 +33,8 @@ final class HostReader {
     @ObservationIgnored private let feed: Feed
     @ObservationIgnored private var reads: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private(set) var loop: Task<Void, Never>?
+    /// The action running on each host, by name: it goes on when its host is removed from Settings.
+    @ObservationIgnored private var running: [String: Task<ActionOutcome, Never>] = [:]
     @ObservationIgnored private var outsideReads: [String: Task<Void, Never>] = [:]
     /// The machine whose detail is shown: only its outside is read, and another's is dropped.
     @ObservationIgnored var shown: String? {
@@ -144,8 +146,18 @@ final class HostReader {
             return Log.actions.say(text)
         }
         machines[host]?.acting = (action, "\(action.word) on \(SafeText.display(host))…")
-        let outcome = await perform(action, via: .ssh(host: host, ssh: feed.ssh), runner: feed.runner)
-        guard machines[host] != nil else { return } // removed meanwhile: it ends into nothing
+        // Removed meanwhile, or removed and added again: it ends into nothing.
+        let gone = { [self] in machines[host]?.reserve !== m.reserve }
+        _ = await running[host]?.value // one from before the host was removed and added again
+        guard !gone() else { return }
+        let (runner, ssh) = (feed.runner, feed.ssh)
+        let run = Task {
+            defer { running[host] = nil }
+            return await perform(action, via: .ssh(host: host, ssh: ssh), runner: runner)
+        }
+        running[host] = run
+        let outcome = await run.value
+        guard !gone() else { return }
         let note = Words.remote(outcome, host: host, action: action)
         Log.actions.say("\(action.argv[0]) on \(SafeText.display(host)): \(note ?? "done")", failure: note != nil)
         machines[host]?.note = note.map { ($0, now.addingTimeInterval(Store.failureShownFor)) }
@@ -154,6 +166,7 @@ final class HostReader {
         machines[host]?.rereads = 2
         read(host)
         await reads[host]?.value
+        guard !gone() else { return }
         if let note { then(note) } else { machines[host]?.acting = nil }
     }
 
