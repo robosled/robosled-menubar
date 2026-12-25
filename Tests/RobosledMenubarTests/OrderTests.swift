@@ -47,11 +47,13 @@ private final class FakePool: Sendable {
         var body: some View { if store.shownHost == nil { MachinesSection(store: store) } }
     }
     let window = NSWindow(contentRect: CGRect(x: -9000, y: -9000, width: 400, height: 300), styleMask: .borderless, backing: .buffered, defer: false)
-    /// The three awake rows are drawn: nobody presses one that is not.
+    /// The awake rows are drawn: nobody presses one that is not.
     func drawn() async {
         func rows(_ v: NSView) -> Int { v is Grab.Hold && !v.bounds.isEmpty ? 1 : v.subviews.map(rows).reduce(0, +) }
-        await waitFor("the rows") { rows(window.contentView!) == 3 }
+        await waitFor("the rows") { rows(window.contentView!) == 1 }
     }
+    /// The window as it is on the screen now.
+    func draw() { window.contentView!.layoutSubtreeIfNeeded() }
     init(_ store: Store) {
         store.setVisible(.popover, true)
         window.isReleasedWhenClosed = false
@@ -158,17 +160,18 @@ private final class FakePool: Sendable {
 
 /// One at a time: each sends the app its events.
 @MainActor @Suite(.serialized, .timeLimit(.minutes(1))) struct OrderGestureTests {
-    // † Esc, a machine's page, the popover closed, the app left, or shuntman gone while a row is
+    // † Esc, the other button, a machine's page, the popover closed, the app left, or shuntman gone while a row is
     // held: the drag is over, the rest of its press does nothing, and the next one moves the row it
     // takes. Mutation: no monitor; red. Mutation: keep the drag with the page, the popover, the app or
     // the row gone; red. Mutation: lift again in one press; red. Mutation: no store at the release; red.
-    @Test(arguments: ["Esc", "page", "popover", "app", "shuntman"]) func aDragEndsWithWhatItIsSeenIn(way: String) async {
+    @Test(arguments: ["Esc", "button", "page", "popover", "app", "shuntman"]) func aDragEndsWithWhatItIsSeenIn(way: String) async {
         let fake = FakePool(), store = await fake.store(), hand = Hand(store), orders = { fake.calls.withLock { $0.filter { $0[0] == "order" } } }
         await hand.drawn()
         hand.send((.leftMouseDown, 0), (.leftMouseDragged, 0.5), (.leftMouseDragged, 1))
         #expect(store.machineDrag?.from == 0)
         switch way {
         case "Esc": hand.send((.keyDown, 0))
+        case "button": hand.send((.rightMouseDown, 5))
         case "page": store.shownHost = "air-host"
         case "popover": store.setVisible(.popover, false)
         case "app": NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
@@ -208,5 +211,40 @@ private final class FakePool: Sendable {
         #expect(store.machineDrag == nil && fake.calls.withLock { $0.filter { $0[0] == "order" } } == [["order", "PC", "PRO", "AIR"]])
         hand.send((.leftMouseDown, 0), (.leftMouseDragged, 0.5), (.leftMouseDown, 0), (.leftMouseUp, 0))
         #expect(store.shownHost == "pc-host" && store.machineDrag == nil)
+    }
+
+    // † In a stall a row let go a little aside, where it covers its neighbour, does not take the
+    // neighbour's press. Mutation: a view for each row, under the lifted one; nothing is stored, red.
+    @Test func aCoveredNeighbourIsPressed() async {
+        let fake = FakePool(), store = await fake.store(), hand = Hand(store)
+        await hand.drawn()
+        hand.send((.leftMouseDown, 0), (.leftMouseDragged, 0.4))
+        hand.draw()
+        hand.send((.leftMouseUp, 0.4), (.leftMouseDown, 0.7), (.leftMouseDragged, 1.7), (.leftMouseUp, 1.7))
+        await waitFor("the order stored") { !store.poolReader.storing }
+        #expect(fake.calls.withLock { $0.filter { $0[0] == "order" } } == [["order", "PC", "PRO", "AIR"]])
+    }
+
+    // † Right after a drop, while the rows slide, a press takes the machine now in that place.
+    // Mutation: a view for each row, which slides with it; the PC is lifted, red.
+    @Test func aPressRightAfterADropTakesTheRowThere() async {
+        let fake = FakePool(), store = await fake.store(), hand = Hand(store)
+        await hand.drawn()
+        hand.send((.leftMouseDown, 0), (.leftMouseDragged, 1))
+        hand.draw()
+        hand.send((.leftMouseUp, 1))
+        while store.poolReader.storing { await Task.yield() }
+        hand.send((.leftMouseDown, 0), (.leftMouseDragged, 1))
+        #expect(store.machineDrag.map { $0.pool.awake[$0.from] } == "AIR")
+    }
+
+    // A release that never came: a press anywhere puts the row back. Mutation: only a press on a row does; red.
+    @Test func aPressElsewhereEndsALostDrag() async {
+        let store = await FakePool().store(), hand = Hand(store)
+        await hand.drawn()
+        hand.send((.leftMouseDown, 0), (.leftMouseDragged, 1))
+        #expect(store.machineDrag != nil)
+        hand.send((.leftMouseDown, 5))
+        #expect(store.machineDrag == nil)
     }
 }

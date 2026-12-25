@@ -61,12 +61,12 @@ struct RowDrag {
 }
 
 extension Store {
-    /// While the popover is open Esc ends a drag, and is nobody else's then; the other button ends one
-    /// too. Opened or closed, the popover has no drag.
+    /// While the popover is open Esc ends a drag, and is nobody else's then. A press of either button
+    /// ends one too: the left one's release was lost. Opened or closed, the popover has no drag.
     func watchDrags(_ on: Bool) {
         machineDrag = nil
         dragMonitor.map(NSEvent.removeMonitor)
-        dragMonitor = !on ? nil : NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .keyDown]) { [weak self] e in
+        dragMonitor = !on ? nil : NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] e in
             guard let self, machineDrag != nil, e.type != .keyDown || e.keyCode == 53 else { return e }
             withAnimation(RowDrag.motion) { machineDrag = nil }
             return e.type == .keyDown ? nil : e
@@ -114,9 +114,13 @@ struct MachinesSection: View {
             Divider()
             VStack(alignment: .leading, spacing: 0) {
                 Text("Machines").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.bottom, 3)
-                ForEach(Array(awake.enumerated()), id: \.element.id) { i, row in
-                    if let pool, awake.count > 1 { ordered(row, i, awake.compactMap(\.name), pool) } else { MiniatureView(row: row, open: open) }
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(awake.enumerated()), id: \.element.id) { i, row in
+                        if let pool, awake.count > 1 { ordered(row, i, awake.compactMap(\.name), pool) } else { MiniatureView(row: row, open: open) }
+                    }
                 }
+                .overlay { if pool != nil, awake.count > 1 { Grab(store: store, click: open).accessibilityHidden(true) } }
+                .zIndex(1)
                 if !awake.isEmpty && !rest.isEmpty { Divider().padding(.horizontal, 14).padding(.vertical, 3) }
                 ForEach(rest) { MiniatureView(row: $0, inset: pool != nil && awake.count > 1 ? 28 : 14, open: open).opacity($0.asleep == nil ? 1 : 0.7) }
                 Group {
@@ -147,8 +151,6 @@ struct MachinesSection: View {
             .animation(lifted ? nil : RowDrag.motion, value: shift)
             .zIndex(lifted ? 1 : 0)
             .pointerStyle(lifted ? .grabActive : nil)
-            // Over the row's place, which stays while the row moves.
-            .overlay { Grab(store: store, name: names[i]) { open(row) }.accessibilityHidden(true) }
             .rowMenu(store.poolReader.storing ? [] : (i > 0 ? [.moveUp] : []) + (i < names.count - 1 ? [.moveDown] : [])) { item in
                 guard let order = item.gap(i, of: names.count).flatMap({ pool.stored(moving: names[i], to: $0) }) else { return }
                 withAnimation(RowDrag.motion) { _ = store.poolReader.store(order) }
@@ -156,41 +158,48 @@ struct MachinesSection: View {
     }
 }
 
-/// The left button on a row: a click opens it, a drag lifts it. AppKit gives a press, its moves and its
-/// release to the view pressed, so a press is a new one by itself. SwiftUI's own gesture ends only
-/// when its view is next updated, and a press that came sooner was lost, or moved the last row again.
+/// The left button on the awake rows: a click opens one, a drag lifts it. One view over them all: one
+/// for each would lie under its lifted neighbour, and slide after a drop. AppKit gives a press, its
+/// moves and its release to the view pressed, so a press is a new one by itself. SwiftUI's own gesture
+/// ends only when its view is next updated, and a press that came sooner was lost, or moved the last
+/// row again.
 struct Grab: NSViewRepresentable {
-    let store: Store, name: String, click: () -> Void
+    let store: Store, click: (MachineRow) -> Void
 
     func makeNSView(context: Context) -> Hold { Hold() }
     func updateNSView(_ view: Hold, context: Context) { view.grab = self }
 
     final class Hold: NSView {
         var grab: Grab?
-        private var pressed = CGPoint.zero, lifted = false
+        private var pressed = CGPoint.zero, taken: MachineRow?, lifted = false
         override var isFlipped: Bool { true }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         /// The pointer's look, the menu, by a Control-click too, and the wheel are the row's.
         static func takes(_ e: NSEvent?) -> Bool { e.map { $0.type == .leftMouseDown && !$0.modifierFlags.contains(.control) } ?? true }
         override func hitTest(_ point: NSPoint) -> NSView? { Self.takes(NSApp.currentEvent) ? super.hitTest(point) : nil }
         private func at(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
+        private var height: CGFloat { bounds.height / CGFloat(max(grab?.store.machineRows.awake.count ?? 1, 1)) }
+        /// The row in that place now, wherever it is still drawn.
+        private func row(at p: CGPoint) -> MachineRow? {
+            guard bounds.contains(p), let rows = grab?.store.machineRows.awake, !rows.isEmpty else { return nil }
+            return rows[min(Int(p.y / height), rows.count - 1)]
+        }
 
         override func mouseDown(with e: NSEvent) {
-            (pressed, lifted) = (at(e), false)
-            grab?.store.machineDrag = nil
+            (pressed, taken, lifted) = (at(e), row(at: at(e)), false)
         }
 
         override func mouseDragged(with e: NSEvent) {
             let p = at(e)
             if !lifted, hypot(p.x - pressed.x, p.y - pressed.y) >= 4 {
                 lifted = true // once a press, whatever ends the drag
-                grab.map { $0.store.liftMachine($0.name, height: bounds.height) }
+                taken?.name.map { grab?.store.liftMachine($0, height: height) }
             }
             if lifted { grab?.store.machineDrag?.y = p.y - pressed.y }
         }
 
         override func mouseUp(with e: NSEvent) {
-            if lifted { withAnimation(RowDrag.motion) { _ = grab?.store.endMachineDrag() } } else if bounds.contains(at(e)) { grab?.click() }
+            if lifted { withAnimation(RowDrag.motion) { _ = grab?.store.endMachineDrag() } } else if let taken, row(at: at(e))?.id == taken.id { grab?.click(taken) }
             lifted = false
         }
 

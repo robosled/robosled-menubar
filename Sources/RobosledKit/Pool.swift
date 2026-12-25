@@ -37,10 +37,11 @@ package struct Pool: Sendable, Equatable {
 
     package var awake: [String] { machines.filter(\.available).map(\.name) }
 
-    /// What a sleeping machine's row says, with its place once awake while an order is in force.
+    /// What a sleeping machine's row says, with its place once awake while an order is in force. This
+    /// Mac is in use, so there its pool alone is off, or not listed.
     package func asleep(_ name: String) -> String? {
         guard let i = machines.firstIndex(where: { $0.name == name && !$0.available }) else { return nil }
-        return "asleep or off" + (order.isEmpty ? "" : " · returns to place \(i + 1)")
+        return (name == here ? "no sign of its CI pool" : "asleep or off") + (order.isEmpty ? "" : " · returns to place \(i + 1)")
     }
 
     /// The pool with `names` as its order, before shuntman says so.
