@@ -8,7 +8,9 @@ import Testing
 private struct Table: ProcessTable {
     let entries: [ProcessEntry]
     var reads: Reads?
+    var system = SystemMemory()
     func list() -> [ProcessEntry]? { reads?.see(); return entries }
+    func memory() -> SystemMemory { system }
 }
 
 /// Whether each read of the table and of the apps ran on the main thread.
@@ -163,6 +165,15 @@ private final class Reads: Sendable {
         await store.readOnce()
         store.askToQuit(row)
         #expect(app.terminated == 1)
+    }
+
+    // Compressed memory is a part of outside's, on the bar and in the legend.
+    // Mutation: leave its item out of the legend, or put it last; red.
+    @Test func compressedMemoryIsNamedAfterOutside() async {
+        let store = FakeRobosled().store(table: Table(entries: [], system: SystemMemory(compressor: .init(occupiedMiB: 1024, storedMiB: 3072))), apps: { [] })
+        await store.readOnce()
+        await store.scanOutside()
+        #expect(store.live?.memory.legend.prefix(2).map(\.kind) == [.outside, .compressed] && store.live?.memory.segments.contains { $0.kind == .compressed } == true)
     }
 
     // Mutation: scan only while the list is open (no `scanWhileOpen` in `setVisible`); no zone, red.

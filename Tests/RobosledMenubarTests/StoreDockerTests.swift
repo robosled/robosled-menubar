@@ -114,7 +114,7 @@ import Testing
 
     // Open, the plain rest of the Docker part says what it is, with its own figure; closed, the one
     // part is all of Docker. Mutation: leave the rest its legend item's text; red. Mutation: name
-    // the closed part as the rest; red.
+    // the closed part as the rest; red. Mutation: the rest before the zones, or zones of outside's; red.
     @Test func theRestOfTheOpenDockerPartNamesItself() async {
         let (_, store) = await store()
         let segments = store.live?.memory.segments ?? []
@@ -123,5 +123,7 @@ import Testing
         }
         #expect(docker(true).last == "the VM itself: about 14.8 GiB" && docker(true).first == "ci-job-1: about 1.1 GiB")
         #expect(docker(false) == ["Docker 16.1 GiB"])
+        let kinds = segments.map(\.kind).filter { if case .zone(docker: true, _) = $0 { true } else { $0 == .docker } }
+        #expect(kinds.count > 2 && kinds == (0..<kinds.count - 1).map { .zone(docker: true, index: $0) } + [.docker])
     }
 }
