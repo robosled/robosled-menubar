@@ -71,8 +71,8 @@ everything outside robosled uses now and how much that leaves. Raising it stops 
 new ones wait. The popover shows it as **Custom reserve**.
 
 The app never writes into robosled's state directory. Its one network connection of its own is the
-update check below; otherwise it runs the `robosled` binary it found, for other machines
-`/usr/bin/ssh`, and `brew` when you press Update. Every number it
+update check below; otherwise it runs the `robosled` binary it found, `shuntman` where this Mac has
+it, for other machines `/usr/bin/ssh`, and `brew` when you press Update. Every number it
 shows is one robosled reports, or is marked as a forecast, except what outside robosled is made
 of, which the app reads from this Mac's process table, and from `ps` on another machine.
 
@@ -84,6 +84,12 @@ visible each is read at most every 30 s with `ssh -o BatchMode=yes -o ConnectTim
 machine is shown, what outside robosled is made of there is read once a minute with
 `ssh … <host> 'id -u; ps ax -o pid=,ppid=,uid=,rss=,comm='`: what each app has in RAM, as `ps`
 gives no compressed or swapped memory.
+
+With [shuntman](https://github.com/shuntman/shuntman) on this Mac, drag the machines of the popover,
+or use Move up and Move down in a row's menu, into the order CI jobs go to them: a new job goes to the
+first one that is awake and has room. Awake is what shuntman's pool sees, not `ssh`. A machine that is
+asleep or off is grey below a line, with the place it returns to; a drop stores the list as shown, so
+it then comes after the awake ones. Without shuntman, or with one that has no order, nothing is dragged.
 
 Under each host in Settings, **Keep free** sets its reserve with `robosled memory <N>%` there. It
 counts the memory of the system robosled runs in (in WSL2 Linux's, not Windows'), holds back only

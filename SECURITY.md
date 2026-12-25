@@ -14,8 +14,9 @@ process of that user trusted.
 
 ## Scope
 
-The app runs no program but the `robosled` it found, for the machines listed in Settings
-`/usr/bin/ssh`, and, when the person presses Update, Homebrew's `brew` from `/opt/homebrew/bin` or
+The app runs no program but the `robosled` it found, `shuntman` at one fixed path,
+`~/Library/Application Support/shuntman/bin/shuntman`, where there is one, for the machines listed
+in Settings `/usr/bin/ssh`, and, when the person presses Update, Homebrew's `brew` from `/opt/homebrew/bin` or
 `/usr/local/bin`. It never writes into robosled's state directory. It finds `robosled` in
 `~/.local/bin` first, with no signature check: whoever can write there already decides what the
 user's shell runs.
@@ -41,6 +42,15 @@ a running command with a `SIGTERM` after a confirmation. On another machine each
 whose remote string is built only from fixed words, ids that match robosled's id grammar, and
 sizes and a percent the app formats; no label or other text from a status document reaches it. The
 host is the person's setting and goes after `--`, so `ssh` never reads it as an option.
+
+## The machine order
+
+While the popover is open the app runs `shuntman status --json`, and once per drop `shuntman order
+NAME…`, each with its arguments as an array and no shell. A name comes from shuntman's status or from
+a machine's `robosled status --json`, and only one that matches `^[A-Z0-9]{1,12}$` is kept, so none
+can be read as an option. There is no signature check: whoever can write to that path already runs
+shuntman's service as the user. The order stops no adversary. It decides which machine takes a CI
+job first; shuntman stores it and copies it to the repositories it serves.
 
 ## The stop control
 
