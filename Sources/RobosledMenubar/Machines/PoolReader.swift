@@ -37,10 +37,15 @@ final class PoolReader {
         if let a = asked, pool?.order == a.names || feed.clock() >= a.until { asked = nil }
     }
 
-    /// `shuntman order NAME…`, once, then a fresh read. A refusal gives the rows their order back.
-    func store(_ names: [String]) async {
-        guard let exe = feed.shuntman, !storing, names.allSatisfy(Pool.isName) else { return }
+    /// Shows `names` as the order at once, then `shuntman order NAME…`, once, and a fresh read. A
+    /// refusal gives the rows their order back.
+    @discardableResult func store(_ names: [String]) -> Task<Void, Never>? {
+        guard let exe = feed.shuntman, !storing, names.allSatisfy(Pool.isName) else { return nil }
         (storing, failure, asked) = (true, nil, (names, feed.clock().addingTimeInterval(20)))
+        return Task { await run(exe, names) }
+    }
+
+    private func run(_ exe: URL, _ names: [String]) async {
         let r = await feed.runner.run(exe, ["order"] + names, environment: nil, timeout: .seconds(10))
         if r.timedOut || r.exitCode != 0 {
             let line = String(decoding: r.stderr, as: UTF8.self).split(whereSeparator: \.isNewline).first.map { SafeText.display(String($0)) } ?? "shuntman did not store the order"

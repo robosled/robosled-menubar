@@ -1,3 +1,4 @@
+import AppKit
 import RobosledKit
 import SwiftUI
 
@@ -34,10 +35,52 @@ struct MachineRow: Identifiable {
     var line: String { asleep ?? mini.line }
 }
 
+/// A machine's row lifted out of the awake ones, with the list as it was then: a reading that comes
+/// meanwhile moves nothing, and the drop is where the person sees it.
+struct RowDrag {
+    let rows: (awake: [MachineRow], rest: [MachineRow])
+    let pool: Pool
+    let from: Int
+    let height: CGFloat
+    /// How far the pointer went.
+    var y: CGFloat = 0
+    /// By Esc: the rows are back, and the rest of the gesture does nothing.
+    var cancelled = false
+
+    /// The row's own way, held inside the awake rows, and the place it is over.
+    private var way: CGFloat { min(max(y, -CGFloat(from) * height), CGFloat(rows.awake.count - 1 - from) * height) }
+    private var to: Int { from + Int((way / height).rounded()) }
+
+    /// How far row `i` is drawn from its place: the lifted one with the pointer, those passed a row aside.
+    func shift(_ i: Int) -> CGFloat {
+        if cancelled { return 0 }
+        if i == from { return way }
+        return i > from && i <= to ? -height : i < from && i >= to ? height : 0
+    }
+
+    /// The order to store; nil when nothing changed.
+    var order: [String]? { cancelled ? nil : pool.stored(moving: pool.awake[from], to: to > from ? to + 1 : to) }
+}
+
 extension Store {
+    /// The awake machine `name` is dragged `y` from where it was picked up; not while an order is being stored.
+    func dragMachine(_ name: String, by y: CGFloat, height: CGFloat) {
+        if machineDrag == nil, !poolReader.storing, let pool = poolReader.shown, let i = pool.awake.firstIndex(of: name) {
+            machineDrag = RowDrag(rows: machineRows, pool: pool, from: i, height: height)
+        }
+        machineDrag?.y = y
+    }
+
+    /// Let go: the order is stored if it changed, and shown at once.
+    @discardableResult func endMachineDrag() -> Task<Void, Never>? {
+        defer { machineDrag = nil }
+        return machineDrag?.order.flatMap { poolReader.store($0) }
+    }
+
     /// The awake machines in the pool's order, then the others: the sleeping ones, and those with no
     /// pool. Without a pool, every one in Settings' order.
     var machineRows: (awake: [MachineRow], rest: [MachineRow]) {
+        if let d = machineDrag, !d.cancelled { return d.rows }
         let pool = poolReader.shown
         var rows = miniatures.map { MachineRow(id: $0.host ?? "This Mac", host: $0.host, mini: $0.mini, name: $0.host.map { hostReader.names[$0] } ?? pool?.here) }
         guard let pool, !rows.isEmpty else { return (rows, []) }
@@ -56,6 +99,12 @@ extension Store {
 /// puts the awake ones in the order CI jobs go to them.
 struct MachinesSection: View {
     let store: Store
+    @State private var height: CGFloat = 37
+    /// On while a row is dragged; off also when the system ends the gesture without a release.
+    @GestureState private var dragging = false
+    @State private var escape: Any?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var motion: Animation? { reduceMotion ? nil : .snappy(duration: 0.2) }
 
     var body: some View {
         let (awake, rest) = store.machineRows, pool = store.poolReader.shown
@@ -67,7 +116,7 @@ struct MachinesSection: View {
                     if let pool, awake.count > 1 { ordered(row, i, awake.compactMap(\.name), pool) } else { MiniatureView(row: row, open: open) }
                 }
                 if !awake.isEmpty && !rest.isEmpty { Divider().padding(.horizontal, 14).padding(.vertical, 3) }
-                ForEach(rest) { MiniatureView(row: $0, open: open).opacity($0.asleep == nil ? 1 : 0.7) }
+                ForEach(rest) { MiniatureView(row: $0, inset: pool != nil && awake.count > 1 ? 28 : 14, open: open).opacity($0.asleep == nil ? 1 : 0.7) }
                 Group {
                     if let failure = store.poolReader.failure { Label(failure.text, systemImage: "exclamationmark.triangle").lineLimit(1) }
                     if pool != nil { Text("New CI jobs go to the first machine that is awake and has room. Jobs tied to macOS or arm64, and runs started by hand, stay where they are.") }
@@ -75,30 +124,52 @@ struct MachinesSection: View {
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 5)
             }
             .padding(.vertical, 8)
+            // Not a row's own space: a row moves under the pointer.
+            .coordinateSpace(.named("machines"))
+            .onChange(of: dragging) { _, on in
+                escape.map(NSEvent.removeMonitor)
+                escape = !on ? nil : NSEvent.addLocalMonitorForEvents(matching: .keyDown) { key in
+                    guard key.keyCode == 53 else { return key }
+                    withAnimation(motion) { store.machineDrag?.cancelled = true }
+                    return nil
+                }
+                // A release has stored its order by now; without one nothing is stored.
+                if !on { withAnimation(motion) { store.machineDrag = nil } }
+            }
         }
     }
 
     private func open(_ row: MachineRow) { if row.opens { store.shownHost = row.host } }
 
-    /// The awake row `i` of `names`: dragged, or moved from its menu.
+    /// The awake row `i` of `names`: dragged up and down among them, or moved from its menu.
     private func ordered(_ row: MachineRow, _ i: Int, _ names: [String], _ pool: Pool) -> some View {
-        let move = { (from: Int, gap: Int) in
-            guard !store.poolReader.storing, let order = pool.stored(moving: names[from], to: gap) else { return false }
-            Task { await store.poolReader.store(order) }
-            return true
-        }
-        return MiniatureView(row: row, movable: true, open: open)
-            .modifier(Reorders(store: store, drag: \.machineDrag, index: i, ids: names, movable: !store.poolReader.storing, drop: move))
-            .rowMenu((i > 0 ? [.moveUp] : []) + (i < names.count - 1 ? [.moveDown] : [])) { item in item.gap(i, of: names.count).map { _ = move(i, $0) } }
+        let drag = store.machineDrag, lifted = drag.map { $0.from == i && !$0.cancelled } ?? false, shift = drag?.shift(i) ?? 0
+        return MiniatureView(row: row, movable: true, inset: 28, open: open)
+            .background {
+                if lifted { RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .windowBackgroundColor)).shadow(color: .black.opacity(0.3), radius: 4, y: 1).padding(.horizontal, 2) }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .offset(y: shift)
+            .animation(lifted ? nil : motion, value: shift)
+            .zIndex(lifted ? 1 : 0)
+            .pointerStyle(lifted ? .grabActive : nil)
+            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("machines"))
+                .updating($dragging) { _, on, _ in on = true }
+                .onChanged { store.dragMachine(names[i], by: $0.translation.height, height: height) }
+                .onEnded { _ in withAnimation(motion) { _ = store.endMachineDrag() } })
+            .rowMenu(store.poolReader.storing ? [] : (i > 0 ? [.moveUp] : []) + (i < names.count - 1 ? [.moveDown] : [])) { item in
+                guard let order = item.gap(i, of: names.count).flatMap({ pool.stored(moving: names[i], to: $0) }) else { return }
+                withAnimation(motion) { _ = store.poolReader.store(order) }
+            }
     }
 }
 
 private struct MiniatureView: View {
     let row: MachineRow
     var movable = false
+    /// Room at the left for the grip, in every row of a list with one.
+    var inset: CGFloat = 14
     let open: (MachineRow) -> Void
-    @State private var hovering = false
-    @Environment(\.revealsRowActions) private var reveal
 
     var body: some View {
         let mini = row.mini
@@ -111,7 +182,6 @@ private struct MiniatureView: View {
                 Text(mini.name).lineLimit(1).truncationMode(.middle)
                 if let tag = row.tag { Text(tag).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 Spacer(minLength: 6)
-                if movable && (hovering || reveal) { Image(systemName: "line.3.horizontal").font(.caption).foregroundStyle(.tertiary) }
                 if !mini.bar.isEmpty {
                     MemoryBarView(segments: MemoryModel.segments(mini.bar, machineMiB: mini.machineMiB, short: false, colors: []), hovered: nil)
                         .frame(width: 110, height: 6)
@@ -119,9 +189,11 @@ private struct MiniatureView: View {
             }
             Text(row.line).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         }
-        .padding(.horizontal, 14).padding(.vertical, 3)
+        .padding(.leading, inset).padding(.trailing, 14).padding(.vertical, 3)
+        .overlay(alignment: .leading) {
+            if movable { Image(systemName: "line.3.horizontal").foregroundStyle(.secondary).padding(.leading, 11).frame(width: inset, alignment: .leading).frame(maxHeight: .infinity).contentShape(Rectangle()).pointerStyle(.grabIdle) }
+        }
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
         // A Button, which would take the press a drag begins with, but for its pressed look.
         .onTapGesture { open(row) }
         .focusable(row.opens, interactions: .activate)

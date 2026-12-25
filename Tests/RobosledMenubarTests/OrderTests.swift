@@ -67,7 +67,7 @@ private final class FakePool: Sendable {
     @Test func aDropIsOneCallAndStays() async throws {
         let fake = FakePool(), store = await fake.store()
         fake.calls.withLock { $0 = [] }
-        await store.poolReader.store(["PRO", "PC", "AIR"])
+        await store.poolReader.store(["PRO", "PC", "AIR"])?.value
         #expect(fake.calls.withLock { $0 } == [["order", "PRO", "PC", "AIR"], ["status", "--json"]])
         #expect(store.machineRows.awake.map(\.id) == ["This Mac", "pc-host", "air-host"])
         fake.clock.advance(21)
@@ -82,25 +82,47 @@ private final class FakePool: Sendable {
     func aRefusedDropGoesBack(end: RunResult, why: String) async {
         let fake = FakePool(), store = await fake.store()
         fake.refusal.withLock { $0 = end }
-        await store.poolReader.store(["PRO", "PC", "AIR"])
+        await store.poolReader.store(["PRO", "PC", "AIR"])?.value
         #expect(store.machineRows.awake.map(\.id) == ["pc-host", "air-host", "This Mac"] && store.poolReader.failure?.text == why)
         fake.clock.advance(11)
         await store.poolReader.read()
         #expect(store.poolReader.failure == nil)
     }
 
-    // † Let go outside any row, a drag is over; one begun in the other list ends it too. Mutation:
-    // do not watch the button; the machine stays dragged, red at the time limit. Mutation: leave
-    // the other list's drag set; red.
-    @Test func aDragLetGoOutsideIsOver() async {
-        let store = await FakePool().store(), pressed = Mutex(true)
-        (store.mousePressed, store.dragGrace) = ({ pressed.withLock { $0 } }, .zero)
-        store.beginDrag(\.machineDrag, "AIR")
-        store.beginDrag(\.drag, "a ticket")
-        #expect(store.machineDrag == nil && store.drag?.id == "a ticket")
-        store.beginDrag(\.machineDrag, "AIR")
-        #expect(store.machineDrag?.id == "AIR" && store.drag == nil)
-        pressed.withLock { $0 = false }
-        await waitFor("the drag's end") { store.machineDrag == nil }
+    // The Pro is lifted over the Air, then over the PC too, and past the top: the row follows the
+    // pointer inside the awake rows, the others make place, and one order is stored, once.
+    // Mutation: let it follow past the line; red. Mutation: move no other row; red. Mutation: store
+    // at a drop where it was, or after Esc; a second order, red.
+    @Test func aRowIsLiftedAndTheOthersMakePlace() async throws {
+        let fake = FakePool(), store = await fake.store()
+        fake.calls.withLock { $0 = [] }
+        let shifts = { (y: CGFloat) in
+            store.dragMachine("PRO", by: y, height: 37)
+            return (0..<3).map { store.machineDrag?.shift($0) }
+        }
+        #expect(shifts(-10) == [0, 0, -10] && shifts(-30) == [0, 37, -30] && shifts(200) == [0, 0, 0])
+        #expect(store.endMachineDrag() == nil && store.machineDrag == nil)
+        #expect(shifts(-70) == [37, 37, -70])
+        store.machineDrag?.cancelled = true
+        #expect(shifts(-70) == [0, 0, 0] && store.endMachineDrag() == nil && fake.calls.withLock { $0 }.isEmpty)
+        #expect(shifts(-500) == [37, 37, -74])
+        await store.endMachineDrag()?.value
+        #expect(fake.calls.withLock { $0 } == [["order", "PRO", "PC", "AIR"], ["status", "--json"]])
+        store.dragMachine("PRO", by: 74, height: 37)
+        store.setVisible(.popover, false)
+        #expect(store.machineDrag == nil)
+    }
+
+    // † A reading in the middle of a drag moves nothing: the drop is where the person saw it, with the
+    // machine that fell asleep meanwhile. Mutation: draw, or store from, the new reading; red.
+    @Test func aReadingDuringADragMovesNothing() async throws {
+        let fake = FakePool(), store = await fake.store()
+        store.dragMachine("PRO", by: -37, height: 37)
+        fake.machines.withLock { $0 = "-PC AIR PRO" }
+        await store.poolReader.read()
+        #expect(store.machineRows.awake.map(\.name) == ["PC", "AIR", "PRO"])
+        await store.endMachineDrag()?.value
+        #expect(fake.calls.withLock { $0 }.contains(["order", "PC", "PRO", "AIR"]))
+        #expect(store.machineRows.awake.map(\.name) == ["PRO", "AIR"] && store.machineRows.rest.first?.line == "asleep or off · returns to place 1")
     }
 }

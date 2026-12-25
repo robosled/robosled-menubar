@@ -45,6 +45,8 @@ struct ListsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        // A drag let go outside any drop says nothing; the pointer back without a button pressed does.
+        .onContinuousHover { _ in if store.drag != nil, NSEvent.pressedMouseButtons == 0 { store.drag = nil } }
     }
 }
 
