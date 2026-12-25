@@ -22,7 +22,7 @@ package enum Formatting {
     package static func gibNumber(_ mib: Int64) -> String {
         let m = max(0, mib)
         if m % 256 == 0, (m / 256) % 2 == 1 { return "\(m / 1024).\(m % 1024 == 256 ? "25" : "75")" }
-        let tenths = (m * 10 + 512) / 1024
+        let tenths = m / 1024 * 10 + (m % 1024 * 10 + 512) / 1024 // no size overflows
         return "\(tenths / 10).\(tenths % 10)"
     }
 
