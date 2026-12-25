@@ -20,19 +20,20 @@ package struct Pool: Sendable, Equatable {
     }
 
     /// Nil when nothing is known of a pool: another text, a shuntman without `machines`, or one that
-    /// has read none yet. A machine whose name is not one, or is there twice, is left out.
+    /// has read none yet and has no order. A machine whose name is not one, or is there twice, is left out.
     package init?(_ json: Data) {
         struct Raw: Decodable {
             struct Order: Decodable { let machines: [String] }
             struct Machine: Decodable { let machine: String, available: Bool }
             let machine: String, order: Order?, machines: [Machine]
         }
-        guard let raw = try? JSONDecoder().decode(Raw.self, from: json), !raw.machines.isEmpty else { return nil }
+        guard let raw = try? JSONDecoder().decode(Raw.self, from: json) else { return nil }
         var seen: Set<String> = []
         let listed = raw.machines.filter { Self.isName($0.machine) && seen.insert($0.machine).inserted }.map { Machine(name: $0.machine, available: $0.available) }
         seen = []
         (here, order) = (raw.machine.uppercased(), raw.order?.machines.filter { Self.isName($0) && seen.insert($0).inserted } ?? [])
         machines = Self.ranked(listed, by: order)
+        if machines.isEmpty { return nil }
     }
 
     package var awake: [String] { machines.filter(\.available).map(\.name) }

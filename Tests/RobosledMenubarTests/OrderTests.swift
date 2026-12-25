@@ -13,7 +13,7 @@ private final class FakePool: Sendable {
     let refusal = Mutex<RunResult?>(nil)
     let clock = TestClock(Date(timeIntervalSince1970: 1_798_156_377))
 
-    @MainActor func store() async -> Store {
+    @MainActor func store(defaults: UserDefaults? = nil) async -> Store {
         let runner = Runner { exe, args, _, _ in
             if exe.lastPathComponent == "shuntman" {
                 self.calls.withLock { $0.append(args) }
@@ -30,7 +30,7 @@ private final class FakePool: Sendable {
             return RunResult(exitCode: 0, stdout: try! JSONSerialization.data(withJSONObject: raw))
         }
         var feed = Feed(find: { _ in nil }, runner: runner, clock: { self.clock.now })
-        feed.shuntman = URL(filePath: "/fake/shuntman")
+        (feed.shuntman, feed.defaults) = (URL(filePath: "/fake/shuntman"), defaults)
         let store = Store(feed: feed)
         store.hostNames = ["old-host", "air-host", "pc-host"]
         await store.hostReader.readAll()
@@ -73,7 +73,7 @@ private final class FakePool: Sendable {
 
 @MainActor @Suite(.timeLimit(.minutes(1))) struct OrderTests {
     // The PC sleeps after its name was read: it is found by the name remembered.
-    // Mutation: forget the name with a failed read; the PC is a second row, red. Mutation: judge by `ssh`; red. Mutation: no row for LAB, not in Settings; red.
+    // Mutation: forget the name with a failed read; the PC is a second row, red. Mutation: judge by `ssh`; red. Mutation: no row for LAB, which no host is known to be; red.
     @Test func awakeFirstThenTheRest() async throws {
         let fake = FakePool(), store = await fake.store()
         #expect(store.machineRows.awake.map(\.id) == ["pc-host", "air-host", "This Mac"] && store.machineRows.rest.map(\.id) == ["old-host"])
@@ -82,8 +82,39 @@ private final class FakePool: Sendable {
         await store.poolReader.read()
         let rows = store.machineRows
         #expect(rows.awake.map(\.id) == ["pool LAB", "air-host"] && rows.rest.map(\.id) == ["pc-host", "This Mac", "old-host"])
-        #expect(rows.rest.map(\.line).first == "asleep or off · returns to place 1" && rows.awake[0].line == "not in Settings")
-        #expect(rows.rest.map(\.tag) == [nil, "no CI pool here", nil])
+        #expect(rows.rest.map(\.line).first == "asleep or off · returns to place 1" && rows.awake[0].line == "its host is not known yet")
+        #expect(rows.rest.map(\.tag) == [nil, "no CI pool here", "no CI name yet"])
+    }
+
+    // `old-host` never gave its name, so LAB may be it. Mutation: call LAB "not in Settings" all the
+    // same; red. Mutation: never call one so; red.
+    @Test func aHostWithoutANameMayBeAnyMachine() async {
+        let fake = FakePool(), store = await fake.store()
+        fake.machines.withLock { $0 = "LAB PC AIR PRO" }
+        await store.poolReader.read()
+        #expect(store.machineRows.awake.map(\.line).first == "its host is not known yet")
+        store.hostNames = ["air-host", "pc-host"]
+        #expect(store.machineRows.awake.map(\.line).first == "not in Settings")
+    }
+
+    // The app starts again while the PC sleeps: its name was kept. Mutation: do not write the names, or
+    // do not read them; the PC is a second row, red.
+    @Test func theNamesAreKept() async throws {
+        let suite = "robosled-menubar-tests-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: suite)), fake = FakePool()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        _ = await fake.store(defaults: defaults)
+        fake.machines.withLock { $0 = "-PC AIR PRO" }
+        #expect(await fake.store(defaults: defaults).machineRows.rest.map(\.id) == ["pc-host", "old-host"])
+    }
+
+    // Two aliases of the PC. Mutation: no reason on the second, or the first's own name; red.
+    @Test func aSecondHostOfOneNameSaysWhoHasThePlace() async {
+        let store = await FakePool().store()
+        store.hostNames = ["pc-host", "air-host", "pc-alias"]
+        await store.hostReader.readAll()
+        let rows = store.machineRows
+        #expect(rows.awake.map(\.id) == ["pc-host", "air-host", "This Mac"] && rows.rest.map(\.id) == ["pc-alias"])
+        #expect(rows.rest.map(\.line) == ["same CI name as pc-host, which has the place"] && rows.rest[0].tag == nil)
     }
 
     // Mutation: keep the last pool when shuntman stops answering; the rows can still be dragged, red.
@@ -234,8 +265,21 @@ private final class FakePool: Sendable {
         hand.draw()
         hand.send((.leftMouseUp, 1))
         while store.poolReader.storing { await Task.yield() }
+        hand.draw()
         hand.send((.leftMouseDown, 0), (.leftMouseDragged, 1))
         #expect(store.machineDrag.map { $0.pool.awake[$0.from] } == "AIR")
+    }
+
+    // † The PC falls asleep, and a press comes before the rows are drawn again: it takes the machine
+    // the person sees there. Mutation: look it up in the newest list, or by its rows' height; another is lifted, red.
+    @Test(arguments: [(1.3, "AIR"), (2, "PRO")]) func aPressTakesTheMachineDrawnThere(row: Double, name: String) async {
+        let fake = FakePool(), store = await fake.store(), hand = Hand(store)
+        await hand.drawn()
+        fake.machines.withLock { $0 = "-PC AIR PRO" }
+        await store.poolReader.read()
+        #expect(store.machineRows.awake.map(\.name) == ["AIR", "PRO"])
+        hand.send((.leftMouseDown, row), (.leftMouseDragged, row - 0.5))
+        #expect(store.machineDrag.map { $0.pool.awake[$0.from] } == name)
     }
 
     // A release that never came: a press anywhere puts the row back. Mutation: only a press on a row does; red.
