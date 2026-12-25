@@ -43,6 +43,8 @@ final class Updater {
     /// The `brew upgrade` running now, until it ends or is being stopped.
     private var upgrading: (component: Component, run: Task<RunResult, Never>)?
     var canStop: Bool { upgrading != nil }
+    /// Stopped, and not updated since: brew may have left them so that Update cannot finish them.
+    private var halfDone: Set<Component> = []
 
     @ObservationIgnored private let fetch: Fetch?
     @ObservationIgnored private let runner: Runner
@@ -152,11 +154,17 @@ final class Updater {
         let (robosledAt, brew) = (installed().robosled?.url, self.brew())
         for c in offers.map(\.component) {
             progress = "Looking for \(c.title) in Homebrew…"
+            let command = "brew upgrade \(c.brewKind) \(c.tapName)"
+            // Whatever this Update says of it but that it is updated, the command stays at hand.
+            defer {
+                if halfDone.contains(c), !said.contains(where: { $0.command == command }) {
+                    said.append(Said(component: c, text: "The update stopped before may be half done. If Update does not help, run in Terminal:", command: command))
+                }
+            }
             guard let brew, inUse(c, brew: brew, robosledAt: robosledAt) else {
                 said.append(byHand(c, robosledAt: robosledAt))
                 continue
             }
-            let command = "brew upgrade \(c.brewKind) \(c.tapName)"
             guard let before = await Brew.installed(c, brew: brew, runner: runner) else {
                 said.append(Said(component: c, text: "Homebrew did not say which \(c.title) it has installed. To update it, run in Terminal:", command: command))
                 continue
@@ -181,12 +189,14 @@ final class Updater {
             // Also after Stop: brew may take the interrupt between two steps and finish all the same.
             if r.exitCode == 0, let after, !after.isEmpty, after != before || c == .menubar && waitsToReopen {
                 Log.actions.say("brew upgrade \(c.tapName): \(before) to \(after)")
+                halfDone.remove(c)
                 let reopened = c == .menubar ? await relaunch() : true
                 said.append(Said(component: c, text: "Updated \(c.title) to \(after)." + (reopened ? "" : " It did not reopen by itself: quit Robosled and open it again to use it.")))
             } else if r.exitCode == 0, !r.timedOut {
                 said.append(Said(component: c, text: "Homebrew has no newer \(c.title) than \(before) yet. It reads its taps about once a day; to read them now, run this in Terminal, then press Update again:", command: "brew update"))
                 Log.actions.say("brew upgrade \(c.tapName): still \(before)", failure: true)
             } else if run.isCancelled {
+                halfDone.insert(c)
                 said.append(Said(component: c, text: "Stopped brew upgrade \(c.brewName). It may be half done: press Update to run it again. If that does not help, run in Terminal:", command: command))
                 Log.actions.say("brew upgrade \(c.tapName) stopped, as asked")
             } else {

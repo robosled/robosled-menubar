@@ -47,7 +47,7 @@ private struct UpdateNews: View {
                     }
                 }
             }
-            ForEach(updater.shown, id: \.component) { said in
+            ForEach(updater.shown, id: \.text) { said in
                 Text(said.text).font(.caption).foregroundStyle(.secondary)
                 if let command = said.command { ManualCommand(command: command) }
                 if let link = said.link { Link(link.absoluteString, destination: link).font(.caption) }

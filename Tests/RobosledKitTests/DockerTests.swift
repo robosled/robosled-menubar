@@ -91,6 +91,10 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
         #expect(z.zones.map(\.name) == ["a", "b", "c", "d"] && z.restMiB == 16494 - 1400)
         // Mutation: the whole rest as the VM itself; 14.7 GiB, red.
         #expect(m.rest(vmMiB: 16494) == "the VM itself: about 14.6 GiB, 1 more container: about 0.1 GiB")
+        // A part cut to the memory in use: the same figure as the block's, and that it is cut.
+        // Mutation: the VM itself out of the part; 11.1 GiB, red. Mutation: do not say it; red.
+        #expect(m.bar.last?.text == "the VM itself 14.6 GiB")
+        #expect(m.rest(vmMiB: 12900) == "the VM itself: about 14.6 GiB, 1 more container: about 0.1 GiB\ndrawn cut to fit the bar")
     }
 
     // Mutation: show the footprint when `identified` is false; red.
@@ -216,6 +220,11 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
         let m = DockerModel(try reading())
         #expect(m.shuntman == "shuntman: 1.1 GiB in 1 container")
         #expect(m.rows.map { $0.detail.hasPrefix("shuntman · ") } == [true, false, false])
+        // Little memory is said as the row says it. Mutation: always in GiB; 0.0 GiB, red.
+        let small = DockerModel(try reading(docker { d in
+            d["containers"] = (d["containers"] as! [[String: Any]]).map { $0.merging(["usage_mib": 12]) { $1 } }
+        }))
+        #expect(small.shuntman == "shuntman: 12 MiB in 1 container")
         let older = DockerModel(try reading(docker { d in
             d["containers"] = (d["containers"] as! [[String: Any]]).map { $0.filter { $0.key != "pool" } }
         }))
