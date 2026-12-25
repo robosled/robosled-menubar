@@ -61,26 +61,22 @@ struct RowDrag {
 }
 
 extension Store {
-    /// While the popover is open: a press may lift a row, and ends a drag whose release never came; Esc
-    /// ends one too, and is nobody else's then. Opened or closed, the popover has no drag.
+    /// While the popover is open Esc ends a drag, and is nobody else's then; the other button ends one
+    /// too. Opened or closed, the popover has no drag.
     func watchDrags(_ on: Bool) {
-        (machineDrag, mayLift) = (nil, false)
+        machineDrag = nil
         dragMonitor.map(NSEvent.removeMonitor)
-        dragMonitor = !on ? nil : NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] e in
-            guard let self, e.type != .keyDown || (e.keyCode == 53 && machineDrag != nil) else { return e }
+        dragMonitor = !on ? nil : NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .keyDown]) { [weak self] e in
+            guard let self, machineDrag != nil, e.type != .keyDown || e.keyCode == 53 else { return e }
             withAnimation(RowDrag.motion) { machineDrag = nil }
-            mayLift = e.type == .leftMouseDown
             return e.type == .keyDown ? nil : e
         }
     }
 
-    /// The awake machine `name` is dragged `y` from where it was picked up; not while an order is being stored.
-    func dragMachine(_ name: String, by y: CGFloat, height: CGFloat) {
-        defer { mayLift = false }
-        if mayLift, !poolReader.storing, let pool = poolReader.shown, let i = pool.awake.firstIndex(of: name) {
-            machineDrag = RowDrag(rows: machineRows, pool: pool, from: i, height: height)
-        }
-        machineDrag?.y = y
+    /// The row of the awake machine `name` is lifted; not while an order is being stored.
+    func liftMachine(_ name: String, height: CGFloat) {
+        guard !poolReader.storing, let pool = poolReader.shown, let i = pool.awake.firstIndex(of: name) else { return }
+        machineDrag = RowDrag(rows: machineRows, pool: pool, from: i, height: height)
     }
 
     /// Let go: the order is stored if it changed, and shown at once.
@@ -111,9 +107,6 @@ extension Store {
 /// puts the awake ones in the order CI jobs go to them.
 struct MachinesSection: View {
     let store: Store
-    @State private var height: CGFloat = 37
-    /// On while a row is dragged; off also when the system ends the gesture without a release.
-    @GestureState private var dragging = false
 
     var body: some View {
         let (awake, rest) = store.machineRows, pool = store.poolReader.shown
@@ -133,10 +126,6 @@ struct MachinesSection: View {
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 5)
             }
             .padding(.vertical, 8)
-            // Not a row's own space: a row moves under the pointer.
-            .coordinateSpace(.named("machines"))
-            // A release has stored its order by now; without one, or as the app loses the pointer, none is.
-            .onChange(of: dragging) { print("TRACE   onChange dragging", dragging, "clears", store.machineDrag?.from as Any); if !dragging { withAnimation(RowDrag.motion) { store.machineDrag = nil } } }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in withAnimation(RowDrag.motion) { store.machineDrag = nil } }
         }
     }
@@ -154,19 +143,61 @@ struct MachinesSection: View {
                         .shadow(color: .black.opacity(0.3), radius: 4, y: 1).padding(.horizontal, 4)
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             .offset(y: shift)
             .animation(lifted ? nil : RowDrag.motion, value: shift)
             .zIndex(lifted ? 1 : 0)
             .pointerStyle(lifted ? .grabActive : nil)
-            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("machines"))
-                .updating($dragging) { v, on, _ in print("TRACE   updating row", i, "start", v.startLocation.y, "was", on); on = true }
-                .onChanged { print("TRACE   changed row", i, "start", $0.startLocation.y, "y", $0.translation.height, "mayLift", store.mayLift); store.dragMachine(names[i], by: $0.translation.height, height: height) }
-                .onEnded { print("TRACE   ended row", i, "start", $0.startLocation.y); withAnimation(RowDrag.motion) { _ = store.endMachineDrag() } })
+            // Over the row's place, which stays while the row moves.
+            .overlay { Grab(store: store, name: names[i]) { open(row) }.accessibilityHidden(true) }
             .rowMenu(store.poolReader.storing ? [] : (i > 0 ? [.moveUp] : []) + (i < names.count - 1 ? [.moveDown] : [])) { item in
                 guard let order = item.gap(i, of: names.count).flatMap({ pool.stored(moving: names[i], to: $0) }) else { return }
                 withAnimation(RowDrag.motion) { _ = store.poolReader.store(order) }
             }
+    }
+}
+
+/// The left button on a row: a click opens it, a drag lifts it. AppKit gives a press, its moves and its
+/// release to the view pressed, so a press is a new one by itself. SwiftUI's own gesture ends only
+/// when its view is next updated, and a press that came sooner was lost, or moved the last row again.
+struct Grab: NSViewRepresentable {
+    let store: Store, name: String, click: () -> Void
+
+    func makeNSView(context: Context) -> Hold { Hold() }
+    func updateNSView(_ view: Hold, context: Context) { view.grab = self }
+
+    final class Hold: NSView {
+        var grab: Grab?
+        private var pressed = CGPoint.zero, lifted = false
+        override var isFlipped: Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        /// The pointer's look, the menu and the wheel are the row's.
+        override func hitTest(_ point: NSPoint) -> NSView? { [nil, .leftMouseDown].contains(NSApp.currentEvent?.type) ? super.hitTest(point) : nil }
+        private func at(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
+
+        override func mouseDown(with e: NSEvent) {
+            (pressed, lifted) = (at(e), false)
+            grab?.store.machineDrag = nil
+        }
+
+        override func mouseDragged(with e: NSEvent) {
+            let p = at(e)
+            if !lifted, hypot(p.x - pressed.x, p.y - pressed.y) >= 4 {
+                lifted = true // once a press, whatever ends the drag
+                grab.map { $0.store.liftMachine($0.name, height: bounds.height) }
+            }
+            if lifted { grab?.store.machineDrag?.y = p.y - pressed.y }
+        }
+
+        override func mouseUp(with e: NSEvent) {
+            if lifted { withAnimation(RowDrag.motion) { _ = grab?.store.endMachineDrag() } } else if bounds.contains(at(e)) { grab?.click() }
+            lifted = false
+        }
+
+        /// Gone while it holds a row, whatever took it away: no release will come.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil, lifted { grab?.store.machineDrag = nil }
+        }
     }
 }
 

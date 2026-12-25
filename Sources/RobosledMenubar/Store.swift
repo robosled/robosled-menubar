@@ -39,10 +39,8 @@ final class Store {
     /// the "Start now" zone (`start`).
     var drag: (id: String, gap: Int?, start: Bool)?
     /// The machine's row being dragged into another place. Its life is the store's, not the view's:
-    /// setting nil ends the drag, whatever is left of its gesture, as `mayLift` is used up.
+    /// setting nil ends the drag, whatever is left of its press.
     var machineDrag: RowDrag?
-    /// A press of the pointer lifts one row, once.
-    @ObservationIgnored var mayLift = false
     @ObservationIgnored var dragMonitor: Any?
     /// The watchdog's mode asked for, until a reading follows the call.
     var watchAsked: WatchAsk?
