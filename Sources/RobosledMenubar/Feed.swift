@@ -19,9 +19,9 @@ struct Feed: Sendable {
     var inspector: any ProcessInspector = DarwinProcessInspector()
     /// Sends a signal; 0 or the errno.
     var signal: @Sendable (pid_t, Int32) -> Int32 = { kill($0, $1) == 0 ? 0 : errno }
-    /// The choices made in Settings are kept in the app's defaults; a fixture keeps none.
-    var keepsChoices = false
-    var defaults: UserDefaults? { keepsChoices ? .standard : nil }
+    /// The choices made in Settings are kept in the app's defaults, safe from any thread; a fixture
+    /// keeps none.
+    nonisolated(unsafe) var defaults: UserDefaults? = nil
     /// What the outside list is built from: the process table, and the session's apps. Only
     /// `live` reads the real ones; by default nothing is listed, so no test can reach them. Both
     /// are read off the main actor.
@@ -39,7 +39,7 @@ struct Feed: Sendable {
             chosen.map { Locate.find(override: $0, directories: [], path: nil) }
                 ?? Locate.find(override: nil, directories: Locate.standardDirectories, path: ProcessInfo.processInfo.environment["PATH"])
         },
-        runner: .process, keepsChoices: true, processTable: DarwinProcessTable(), apps: { NSWorkspace.shared.runningApplications },
+        runner: .process, defaults: .standard, processTable: DarwinProcessTable(), apps: { NSWorkspace.shared.runningApplications },
         shuntman: .applicationSupportDirectory.appending(path: "shuntman/bin/shuntman"), fetch: .live)
 }
 

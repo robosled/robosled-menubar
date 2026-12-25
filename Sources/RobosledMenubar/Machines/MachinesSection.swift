@@ -32,7 +32,9 @@ struct MachineRow: Identifiable {
     let name: String?
     /// Asleep: why it is grey, in place of its figures.
     var asleep: String?, tag: String?
-    var line: String { asleep ?? mini.line }
+    /// The host that has its place in the pool, said in place of its figures: a tag has no room for a name.
+    var twin: String?
+    var line: String { asleep ?? twin.map { "same CI name as \($0), which has the place" } ?? mini.line }
 }
 
 /// A machine's row lifted out of the awake ones, with the list as it was then: a reading that comes
@@ -92,14 +94,26 @@ extension Store {
         let pool = poolReader.shown
         var rows = miniatures.map { MachineRow(id: $0.host ?? "This Mac", host: $0.host, mini: $0.mini, name: $0.host.map { hostReader.names[$0] } ?? pool?.here) }
         guard let pool, !rows.isEmpty else { return (rows, []) }
+        // A machine no host is known to be may be one that has not said its name.
+        let nameless = rows.filter { $0.name == nil }.map(\.mini.name)
+        let stranger = nameless.isEmpty ? "not in Settings" : "may be " + (nameless.count == 1 ? nameless[0] : "a host below")
+        let listed = pool.machines.contains { $0.available != nil }
         let ranked = pool.machines.map { m in
             var row = rows.firstIndex { $0.name == m.name }.map { rows.remove(at: $0) }
-                ?? MachineRow(id: "pool " + m.name, host: nil, opens: false, mini: Miniature(name: m.name, document: nil, failure: "not in Settings", readAt: nil, triedAt: nil, now: now), name: m.name)
+                ?? MachineRow(id: "pool " + m.name, host: nil, opens: false, mini: Miniature(name: m.name, document: nil, failure: stranger, readAt: nil, triedAt: nil, now: now), name: m.name)
             row.asleep = pool.asleep(m.name)
+            row.tag = pool.unlisted(m.name).map { listed ? "CI unknown" : "CI place \($0)" }
             return row
         }
-        for i in rows.indices where rows[i].name.map({ n in !ranked.contains { $0.name == n } }) == true { rows[i].tag = "no CI pool here" }
-        return (ranked.filter { $0.asleep == nil }, ranked.filter { $0.asleep != nil } + rows)
+        for i in rows.indices {
+            let name = rows[i].name
+            rows[i].twin = name.flatMap { n in ranked.first { $0.name == n }?.mini.name }
+            // One that answers without a name has an older robosled. With no machine listed, no pool is known.
+            rows[i].tag = name == nil ? (rows[i].mini.failed ? "no CI name yet" : "update robosled")
+                : rows[i].twin == nil && listed ? "no CI pool here" : nil
+        }
+        let awake = Set(pool.awake), up = { (r: MachineRow) in r.name.map(awake.contains) == true }
+        return (ranked.filter(up), ranked.filter { !up($0) } + rows)
     }
 }
 
@@ -119,7 +133,7 @@ struct MachinesSection: View {
                         if let pool, awake.count > 1 { ordered(row, i, awake.compactMap(\.name), pool) } else { MiniatureView(row: row, open: open) }
                     }
                 }
-                .overlay { if pool != nil, awake.count > 1 { Grab(store: store, click: open).accessibilityHidden(true) } }
+                .overlay { if pool != nil, awake.count > 1 { Grab(store: store, rows: awake, click: open).accessibilityHidden(true) } }
                 .zIndex(1)
                 if !awake.isEmpty && !rest.isEmpty { Divider().padding(.horizontal, 14).padding(.vertical, 3) }
                 ForEach(rest) { MiniatureView(row: $0, inset: pool != nil && awake.count > 1 ? 28 : 14, open: open).opacity($0.asleep == nil ? 1 : 0.7) }
@@ -164,13 +178,17 @@ struct MachinesSection: View {
 /// ends only when its view is next updated, and a press that came sooner was lost, or moved the last
 /// row again.
 struct Grab: NSViewRepresentable {
-    let store: Store, click: (MachineRow) -> Void
+    let store: Store, rows: [MachineRow], click: (MachineRow) -> Void
 
     func makeNSView(context: Context) -> Hold { Hold() }
     func updateNSView(_ view: Hold, context: Context) { view.grab = self }
 
     final class Hold: NSView {
-        var grab: Grab?
+        var grab: Grab? {
+            didSet { if oldValue?.rows.map(\.id) != grab?.rows.map(\.id) { changed = ProcessInfo.processInfo.systemUptime } }
+        }
+        /// When other rows were last drawn, by the events' clock.
+        private var changed: TimeInterval = 0
         private var pressed = CGPoint.zero, taken: MachineRow?, lifted = false
         override var isFlipped: Bool { true }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -178,15 +196,17 @@ struct Grab: NSViewRepresentable {
         static func takes(_ e: NSEvent?) -> Bool { e.map { $0.type == .leftMouseDown && !$0.modifierFlags.contains(.control) } ?? true }
         override func hitTest(_ point: NSPoint) -> NSView? { Self.takes(NSApp.currentEvent) ? super.hitTest(point) : nil }
         private func at(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
-        private var height: CGFloat { bounds.height / CGFloat(max(grab?.store.machineRows.awake.count ?? 1, 1)) }
-        /// The row in that place now, wherever it is still drawn.
+        private var height: CGFloat { bounds.height / CGFloat(max(grab?.rows.count ?? 1, 1)) }
+        /// The row drawn in that place, or sliding there: the store's list may have moved on.
         private func row(at p: CGPoint) -> MachineRow? {
-            guard bounds.contains(p), let rows = grab?.store.machineRows.awake, !rows.isEmpty else { return nil }
+            guard bounds.contains(p), let rows = grab?.rows, !rows.isEmpty else { return nil }
             return rows[min(Int(p.y / height), rows.count - 1)]
         }
 
         override func mouseDown(with e: NSEvent) {
-            (pressed, taken, lifted) = (at(e), row(at: at(e)), false)
+            // One that waited while other rows were drawn was meant for those before: it takes none.
+            // One without a time, as a program may send, is made now.
+            (pressed, taken, lifted) = (at(e), e.timestamp > 0 && e.timestamp < changed ? nil : row(at: at(e)), false)
         }
 
         override func mouseDragged(with e: NSEvent) {

@@ -19,6 +19,13 @@ private func pool(_ machines: String, order: String? = nil) -> Pool? {
         #expect(p.here == "PRO" && p.awake == ["PC", "PRO"] && p.machines.map(\.name) == ["PC", "AIR", "PRO"] && p.order == ["PC", "AIR"])
     }
 
+    // Shuntman could read no repository: the order is still in force, and nothing is known of its
+    // machines. Mutation: take an empty `machines` for no pool; red. Mutation: call them asleep; red.
+    @Test func anOrderAlone() {
+        let p = pool("", order: "PC AIR")
+        #expect(p?.awake == [] && p?.machines.map(\.name) == ["PC", "AIR"] && p?.asleep("AIR") == nil && p?.unlisted("AIR") == 2)
+    }
+
     // An older shuntman, one without its token, and one before its first read know no pool.
     // Mutation: take a missing `machines` as none; every machine has "no CI pool here", red.
     @Test(arguments: ["", "{}", #"{"machine":"pro","slots":2,"redacted":true}"#, #"{"machine":"pro","order":null,"machines":[]}"#])
@@ -36,9 +43,9 @@ private func pool(_ machines: String, order: String? = nil) -> Pool? {
     // `machines`. It keeps its place, as a sleeping one does. Mutation: rank `machines` alone; red.
     @Test func aMachineOfTheOrderIsNeverLost() throws {
         let p = try #require(pool("AIR PRO LAB", order: "PC AIR PRO PC"))
-        #expect(p.asleep("PC") == "asleep or off · returns to place 1" && p.awake == ["AIR", "PRO", "LAB"])
+        #expect(p.asleep("PC") == nil && p.unlisted("PC") == 1 && p.unlisted("AIR") == nil && p.awake == ["AIR", "PRO", "LAB"])
         #expect(p.stored(moving: "PRO", to: 0) == ["PRO", "AIR", "LAB", "PC"])
-        #expect(p.showing(["PRO", "AIR", "LAB", "PC"]).asleep("PC") == "asleep or off · returns to place 4")
+        #expect(p.showing(["PRO", "AIR", "LAB", "PC"]).unlisted("PC") == 4)
     }
 
     // Mutation: count from 0; red. Mutation: say a place with no order in force; red. Mutation: rank
