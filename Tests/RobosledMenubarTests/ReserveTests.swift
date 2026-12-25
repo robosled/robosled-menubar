@@ -344,6 +344,36 @@ func mem(_ pct: Int, outside: Int = 29491) -> [String: Any] {
         #expect(slider.task != nil && slider.failure == nil && rig.robosledCalls.isEmpty)
     }
 
+    // A host removed during its write and added again, twice: that write goes on and the last one waits
+    // for it; the one between, whose host went while it waited, is not sent. The first one's end, a
+    // failure here, is said nowhere. Mutation: do not wait; 30 % is written last, red. Mutation: send
+    // the one between; red. Mutation: end the first on whatever machine has the name; it says why, red.
+    @Test func aWriteWaitsForTheOneBeforeItsHostWasRemoved() async throws {
+        let rig = try Rig()
+        let (store, first) = try await read(rig)
+        first.delay = .zero
+        rig.mode("slow")
+        rig.exit(1)
+        store.hostReader.askReserve(30, on: "test-host")
+        await waitFor("the first write") { rig.sshCalls.count == 3 }
+        rig.mode("")
+        rig.exit(0)
+        var last = first
+        for pct in [35, 40] {
+            store.hostNames = []
+            store.hostNames = ["test-host"]
+            await store.hostReader.readAll()
+            last = try #require(store.hostReader.machines["test-host"]).reserve
+            last.delay = .zero
+            store.hostReader.askReserve(pct, on: "test-host")
+            await waitFor("the next write") { last.writing || !rig.robosledCalls.isEmpty }
+            await store.hostReader.readAll() // a whole `ssh` run: time for a write that does not wait
+        }
+        rig.release()
+        await waitFor("every end") { !first.writing && !last.writing && rig.robosledCalls.count > 1 }
+        #expect(rig.robosledCalls == ["memory 30%", "memory 40%"] && first.failure == nil)
+    }
+
     // Settings alone reads the hosts, never their outside. Mutation: tie the loop to the popover;
     // no read follows, red at the time limit. Mutation: read the outside whatever is visible; red.
     @Test func settingsReadsTheHostsToo() async throws {
