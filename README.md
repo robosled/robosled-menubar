@@ -87,10 +87,13 @@ gives no compressed or swapped memory.
 
 With [shuntman](https://github.com/shuntman/shuntman) on this Mac, drag the machines of the popover,
 or use Move up and Move down in a row's menu, into the order CI jobs go to them: a new job goes to the
-first one that is awake and has room. Awake is what shuntman's pool sees, not `ssh`. A machine that is
-asleep or off is grey below a line, with the place it returns to; a drop stores the list as shown, so
-it then comes after the awake ones. Without shuntman, or with one too old to list the pool's machines,
-nothing can be dragged.
+first one that is awake, has room and can run it, so a job tied to an architecture goes to the first
+machine of that one. Other runs stay where they start, unless you let their command
+[run on your other machines](https://github.com/robosled/robosled#run-on-your-other-machines-a-peer-pool-over-ssh);
+of several that would take it, the first in this order gets it. Awake is what shuntman's pool sees,
+not `ssh`. A machine that is asleep or off is grey below a line, with the place it returns to; a drop
+stores the list as shown, so it then comes after the awake ones. Without shuntman, or with one too old
+to list the pool's machines, nothing can be dragged.
 
 Under each host in Settings, **Keep free** sets its reserve with `robosled memory <N>%` there. It
 counts the memory of the system robosled runs in (in WSL2 Linux's, not Windows'), holds back only
