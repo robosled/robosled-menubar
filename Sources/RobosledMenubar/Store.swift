@@ -66,7 +66,7 @@ final class Store {
         }
     }
     /// The machine whose detail the popover shows; nil for this Mac.
-    var shownHost: String? { didSet { (hostReader.shown, machineDrag) = (shownHost, nil) } }
+    var shownHost: String? { didSet { hostReader.shown = shownHost } }
     /// Asks before an action: a standard alert; a test answers instead.
     @ObservationIgnored var ask: @MainActor (AlertText.Alert) -> Bool = Confirm.ask
 

@@ -206,7 +206,7 @@ private final class FakePool: Sendable {
         hand.send((.leftMouseDown, 0), (.leftMouseDragged, 0.3), (last, 0), (.leftMouseDown, 1), (.leftMouseDragged, 1.5), (.leftMouseDragged, 2), (.leftMouseUp, 2))
         await waitFor("the order stored") { !store.poolReader.storing }
         #expect(store.machineDrag == nil && fake.calls.withLock { $0.filter { $0[0] == "order" } } == [["order", "PC", "PRO", "AIR"]])
-        hand.send((.leftMouseDown, 0), (.leftMouseUp, 0))
-        #expect(store.shownHost == "pc-host")
+        hand.send((.leftMouseDown, 0), (.leftMouseDragged, 0.5), (.leftMouseDown, 0), (.leftMouseUp, 0))
+        #expect(store.shownHost == "pc-host" && store.machineDrag == nil)
     }
 }
