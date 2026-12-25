@@ -30,7 +30,7 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
         #expect(m.bar.reduce(0) { $0 + $1.mib } == 16494)
         #expect(m.freeInVM == "14.4 GiB free in the VM")
         #expect(m.rows.map(\.name) == ["ci-job-1", "shop-web-1", "shop-redis-1"])
-        #expect(m.rows.map(\.detail) == ["ci/app:abc123", "shop-web · shop", "redis:7.4-alpine · shop"])
+        #expect(m.rows.map(\.detail) == ["shuntman · ci/app:abc123", "shop-web · shop", "redis:7.4-alpine · shop"])
         #expect(m.rows[0].usage == "1.1 GiB of 4 GiB")
         #expect(m.rows[2].usage == "12 MiB of 15.6 GiB")
         #expect(m.note == nil)
@@ -89,6 +89,8 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
         }))
         let z = try #require(m.zones(vmMiB: 16494))
         #expect(z.zones.map(\.name) == ["a", "b", "c", "d"] && z.restMiB == 16494 - 1400)
+        // Mutation: the whole rest as the VM itself; 14.7 GiB, red.
+        #expect(m.rest(vmMiB: 16494) == "the VM itself: about 14.6 GiB, 1 more container: about 0.1 GiB")
     }
 
     // Mutation: show the footprint when `identified` is false; red.
@@ -207,10 +209,17 @@ private func docker(_ change: @escaping (inout [String: Any]) -> Void) -> (inout
         #expect(m.headline == "On the Mac 16.1 GiB, more than its 15.6 GiB VM")
     }
 
-    // Mutation: ignore config_warnings; red.
-    @Test func configWarningsAreSaid() throws {
-        let m = DockerModel(try reading { $0["config_warnings"] = ["[docker] enabled: not a boolean"] })
-        #expect(m.warnings == ["[docker] enabled: not a boolean"])
+    // The fixture's CI container has shuntman's label, the others an empty one; an older robosled
+    // writes no key. Mutation: take the empty label for a pool; 3 containers, red. Mutation: decode
+    // the key as always present; the older reading is a problem, red.
+    @Test func shuntmansContainersAreMarkedAndSummed() throws {
+        let m = DockerModel(try reading())
+        #expect(m.shuntman == "shuntman: 1.1 GiB in 1 container")
+        #expect(m.rows.map { $0.detail.hasPrefix("shuntman · ") } == [true, false, false])
+        let older = DockerModel(try reading(docker { d in
+            d["containers"] = (d["containers"] as! [[String: Any]]).map { $0.filter { $0.key != "pool" } }
+        }))
+        #expect(older.shuntman == nil && older.rows.map(\.detail) == ["ci/app:abc123", "shop-web · shop", "redis:7.4-alpine · shop"])
     }
 
     // Mutation: draw a section for a reading never taken; red.

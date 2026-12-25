@@ -111,4 +111,17 @@ import Testing
         fake.advance(30)
         #expect(docker() == "Docker 16.1 GiB · 40 s ago")
     }
+
+    // Open, the plain rest of the Docker part says what it is, with its own figure; closed, the one
+    // part is all of Docker. Mutation: leave the rest its legend item's text; red. Mutation: name
+    // the closed part as the rest; red.
+    @Test func theRestOfTheOpenDockerPartNamesItself() async {
+        let (_, store) = await store()
+        let segments = store.live?.memory.segments ?? []
+        let docker = { (open: Bool) in
+            MemoryModel.collapsed(segments, outside: false, docker: open).filter { if case .zone(docker: true, _) = $0.kind { true } else { $0.kind == .docker } }.map(\.hover)
+        }
+        #expect(docker(true).last == "the VM itself: about 14.8 GiB" && docker(true).first == "ci-job-1: about 1.1 GiB")
+        #expect(docker(false) == ["Docker 16.1 GiB"])
+    }
 }

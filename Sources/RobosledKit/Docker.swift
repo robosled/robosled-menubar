@@ -1,8 +1,8 @@
 import Foundation
 
 /// The `docker` object of `robosled status --json --docker`, as
-/// https://github.com/robosled/robosled/blob/v1.0.0/docs/status-json.md lists it, with the
-/// document's `config_warnings`. Every key of the object is always present; the sizes are clamped.
+/// https://github.com/robosled/robosled/blob/v1.0.0/docs/status-json.md lists it.
+/// Every key of the object is always present but a container's `pool`; the sizes are clamped.
 package struct DockerStatus: Decodable, Sendable, Equatable {
     package struct VM: Decodable, Sendable, Equatable {
         package let memMiB: Int64?
@@ -27,17 +27,22 @@ package struct DockerStatus: Decodable, Sendable, Equatable {
         package let image: String
         /// Its Compose project; empty when it has none.
         package let project: String
+        /// Its `io.github.shuntman` label, the shuntman pool whose CI job it runs; empty without
+        /// one, nil from an older robosled.
+        package let pool: String?
+        package var isCI: Bool { pool?.isEmpty == false }
         package let usageMiB: Int64
         package let limitMiB: Int64
 
         enum CodingKeys: String, CodingKey {
-            case id, name, image, project, usageMiB = "usage_mib", limitMiB = "limit_mib"
+            case id, name, image, project, pool, usageMiB = "usage_mib", limitMiB = "limit_mib"
         }
 
         package init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             (id, name) = (try c.decode(String.self, forKey: .id), try c.decode(String.self, forKey: .name))
             (image, project) = (try c.decode(String.self, forKey: .image), try c.decode(String.self, forKey: .project))
+            pool = try c.decodeIfPresent(String.self, forKey: .pool)
             (usageMiB, limitMiB) = (try c.decode(.usageMiB, in: Clamp.amount), try c.decode(.limitMiB, in: Clamp.amount))
         }
     }
@@ -48,8 +53,6 @@ package struct DockerStatus: Decodable, Sendable, Equatable {
     package let vm: VM
     package let freeEstMiB: Int64?
     package let containers: [Container]
-    /// The document's, not the object's.
-    package fileprivate(set) var warnings: [String] = []
 
     enum CodingKeys: String, CodingKey { case state, reason, vm, freeEstMiB = "free_est_mib", containers }
 
@@ -77,14 +80,12 @@ package enum DockerReading: Sendable, Equatable {
 private struct DockerDocument: Decodable {
     var docker: DockerStatus?
 
-    enum CodingKeys: String, CodingKey { case schema, docker, warnings = "config_warnings" }
+    enum CodingKeys: String, CodingKey { case schema, docker }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         try c.checkSchema(.schema)
         docker = try c.decodeIfPresent(DockerStatus.self, forKey: .docker)
-        let warnings = try c.decodeIfPresent([String].self, forKey: .warnings) ?? []
-        docker?.warnings = warnings
     }
 }
 
