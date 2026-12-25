@@ -10,6 +10,7 @@ private final class FakePool: Sendable {
     let calls = Mutex<[[String]]>([])
     /// The machines as shuntman lists them, `-` before one not available; nil for no shuntman.
     let machines = Mutex<String?>("PC AIR PRO")
+    let order = Mutex<String?>(nil)
     let refusal = Mutex<RunResult?>(nil)
     let clock = TestClock(Date(timeIntervalSince1970: 1_798_156_377))
 
@@ -20,13 +21,14 @@ private final class FakePool: Sendable {
                 if args[0] == "order" { return self.refusal.withLock { $0 } ?? RunResult(exitCode: 0) }
                 guard let m = self.machines.withLock({ $0 })?.split(separator: " ") else { return RunResult(exitCode: nil) }
                 let names = m.map { "\"\($0.drop { $0 == "-" })\"" }
+                let order = self.order.withLock { $0 }.map { $0.split(separator: " ").map { "\"\($0)\"" } } ?? names
                 let list = zip(m, names).map { #"{"machine":\#($1),"available":\#(!$0.hasPrefix("-"))}"# }.joined(separator: ",")
-                return RunResult(exitCode: 1, stdout: Data(#"{"machine":"pro","order":{"set_ms":1,"machines":[\#(names.joined(separator: ","))]},"machines":[\#(list)]}"#.utf8))
+                return RunResult(exitCode: 1, stdout: Data(#"{"machine":"pro","order":{"set_ms":1,"machines":[\#(order.joined(separator: ","))]},"machines":[\#(list)]}"#.utf8))
             }
             let host = args.dropLast().last ?? "", name = host.prefix { $0 != "-" }.uppercased()
             if host == "old-host" || self.machines.withLock({ $0 })?.contains("-" + name) == true { return RunResult(exitCode: 255, stderr: Data("Connection refused".utf8)) }
             var raw = try! JSONSerialization.jsonObject(with: Data(contentsOf: FakeRobosled.fixtures.appending(path: "status-idle.json"))) as! [String: Any]
-            raw["machine"] = name
+            raw["machine"] = name == "LATE" ? nil : name // an older robosled gives none
             return RunResult(exitCode: 0, stdout: try! JSONSerialization.data(withJSONObject: raw))
         }
         var feed = Feed(find: { _ in nil }, runner: runner, clock: { self.clock.now })
@@ -62,9 +64,9 @@ private final class FakePool: Sendable {
     }
     /// The pointer `type` over the awake row `row`, counted from 0, halves between two; or Esc, all in
     /// one turn of the main thread, as after a stall.
-    func send(_ steps: (type: NSEvent.EventType, row: Double)...) {
+    func send(at now: TimeInterval = ProcessInfo.processInfo.systemUptime, _ steps: (type: NSEvent.EventType, row: Double)...) {
         for (type, row) in steps {
-            let (at, n, now) = (CGPoint(x: 200, y: 253 - 37 * row), window.windowNumber, ProcessInfo.processInfo.systemUptime)
+            let (at, n) = (CGPoint(x: 200, y: 253 - 37 * row), window.windowNumber)
             NSApplication.shared.sendEvent(type == .keyDown ? .keyEvent(with: type, location: at, modifierFlags: [], timestamp: now, windowNumber: n, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 53)!
                 : .mouseEvent(with: type, location: at, modifierFlags: [], timestamp: now, windowNumber: n, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!)
         }
@@ -82,19 +84,38 @@ private final class FakePool: Sendable {
         await store.poolReader.read()
         let rows = store.machineRows
         #expect(rows.awake.map(\.id) == ["pool LAB", "air-host"] && rows.rest.map(\.id) == ["pc-host", "This Mac", "old-host"])
-        #expect(rows.rest.map(\.line).first == "asleep or off · returns to place 1" && rows.awake[0].line == "its host is not known yet")
+        #expect(rows.rest.map(\.line).first == "asleep or off · returns to place 1" && rows.awake[0].line == "may be old-host")
         #expect(rows.rest.map(\.tag) == [nil, "no CI pool here", "no CI name yet"])
     }
 
-    // `old-host` never gave its name, so LAB may be it. Mutation: call LAB "not in Settings" all the
-    // same; red. Mutation: never call one so; red.
+    // `old-host` never gave its name, so LAB may be it; `late-host` answers, from a robosled that gives
+    // none. Mutation: call LAB "not in Settings" all the same; red. Mutation: never call one so; red.
+    // Mutation: name one of two; red. Mutation: "yet" for the robosled that will never say; red.
     @Test func aHostWithoutANameMayBeAnyMachine() async {
         let fake = FakePool(), store = await fake.store()
         fake.machines.withLock { $0 = "LAB PC AIR PRO" }
         await store.poolReader.read()
-        #expect(store.machineRows.awake.map(\.line).first == "its host is not known yet")
+        #expect(store.machineRows.awake.map(\.line).first == "may be old-host")
+        store.hostNames = ["old-host", "late-host", "air-host", "pc-host"]
+        await store.hostReader.readAll()
+        #expect(store.machineRows.awake.map(\.line).first == "may be a host below")
+        #expect(store.machineRows.rest.map(\.tag) == ["no CI name yet", "update robosled"])
         store.hostNames = ["air-host", "pc-host"]
         #expect(store.machineRows.awake.map(\.line).first == "not in Settings")
+    }
+
+    // Shuntman could not read GitHub: it keeps the order and forgets the machines, which answer the
+    // app. Mutation: call them asleep; the figures go, red. Mutation: no place, or "no CI pool here"
+    // for what is not known; red.
+    @Test func whatShuntmanDoesNotKnowIsNotAsleep() async {
+        let fake = FakePool(), store = await fake.store()
+        fake.order.withLock { $0 = "PC PRO" }
+        fake.machines.withLock { $0 = "" }
+        await store.poolReader.read()
+        let rows = store.machineRows
+        #expect(rows.awake.isEmpty && rows.rest.map(\.id) == ["pc-host", "This Mac", "old-host", "air-host"])
+        #expect(rows.rest[0].asleep == nil && rows.rest[0].line == rows.rest[0].mini.line && !rows.rest[0].mini.failed)
+        #expect(rows.rest.map(\.tag) == ["CI place 1", "CI place 2", "no CI name yet", nil])
     }
 
     // The app starts again while the PC sleeps: its name was kept. Mutation: do not write the names, or
@@ -280,6 +301,22 @@ private final class FakePool: Sendable {
         #expect(store.machineRows.awake.map(\.name) == ["AIR", "PRO"])
         hand.send((.leftMouseDown, row), (.leftMouseDragged, row - 0.5))
         #expect(store.machineDrag.map { $0.pool.awake[$0.from] } == name)
+    }
+
+    // † The same press, taken out of the queue only after the rows were drawn again: it was meant for
+    // what stood there before, and does nothing. Mutation: do not look at its time; the Pro is lifted, red.
+    @Test func aPressOlderThanTheRowsDoesNothing() async {
+        let fake = FakePool(), store = await fake.store(), hand = Hand(store)
+        await hand.drawn()
+        fake.machines.withLock { $0 = "-AIR PC PRO" }
+        let pressed = ProcessInfo.processInfo.systemUptime
+        await store.poolReader.read()
+        hand.draw()
+        hand.send(at: pressed, (.leftMouseDown, 0), (.leftMouseUp, 0))
+        hand.send(at: pressed, (.leftMouseDown, 1), (.leftMouseDragged, 0.5))
+        #expect(store.machineDrag == nil && store.shownHost == nil)
+        hand.send((.leftMouseDown, 1), (.leftMouseDragged, 0.5))
+        #expect(store.machineDrag.map { $0.pool.awake[$0.from] } == "PRO")
     }
 
     // A release that never came: a press anywhere puts the row back. Mutation: only a press on a row does; red.
