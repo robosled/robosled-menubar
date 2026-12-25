@@ -106,7 +106,7 @@ private final class FakePool: Sendable {
 
     // Shuntman could not read GitHub: it keeps the order and forgets the machines, which answer the
     // app. Mutation: call them asleep; the figures go, red. Mutation: no place, or "no CI pool here"
-    // for what is not known; red.
+    // for what is not known; red. Mutation: "CI place 1" below a machine listed above it; red.
     @Test func whatShuntmanDoesNotKnowIsNotAsleep() async {
         let fake = FakePool(), store = await fake.store()
         fake.order.withLock { $0 = "PC PRO" }
@@ -116,6 +116,9 @@ private final class FakePool: Sendable {
         #expect(rows.awake.isEmpty && rows.rest.map(\.id) == ["pc-host", "This Mac", "old-host", "air-host"])
         #expect(rows.rest[0].asleep == nil && rows.rest[0].line == rows.rest[0].mini.line && !rows.rest[0].mini.failed)
         #expect(rows.rest.map(\.tag) == ["CI place 1", "CI place 2", "no CI name yet", nil])
+        fake.machines.withLock { $0 = "PRO" }
+        await store.poolReader.read()
+        #expect(store.machineRows.awake.map(\.id) == ["This Mac"] && store.machineRows.rest.first?.tag == "CI state unknown")
     }
 
     // The app starts again while the PC sleeps: its name was kept. Mutation: do not write the names, or
@@ -305,6 +308,7 @@ private final class FakePool: Sendable {
 
     // † The same press, taken out of the queue only after the rows were drawn again: it was meant for
     // what stood there before, and does nothing. Mutation: do not look at its time; the Pro is lifted, red.
+    // One without a time, as a program may send, is made now. Mutation: take 0 for a time; red.
     @Test func aPressOlderThanTheRowsDoesNothing() async {
         let fake = FakePool(), store = await fake.store(), hand = Hand(store)
         await hand.drawn()
@@ -315,8 +319,11 @@ private final class FakePool: Sendable {
         hand.send(at: pressed, (.leftMouseDown, 0), (.leftMouseUp, 0))
         hand.send(at: pressed, (.leftMouseDown, 1), (.leftMouseDragged, 0.5))
         #expect(store.machineDrag == nil && store.shownHost == nil)
-        hand.send((.leftMouseDown, 1), (.leftMouseDragged, 0.5))
-        #expect(store.machineDrag.map { $0.pool.awake[$0.from] } == "PRO")
+        for time in [ProcessInfo.processInfo.systemUptime, 0] {
+            hand.send(at: time, (.leftMouseDown, 1), (.leftMouseDragged, 0.5))
+            #expect(store.machineDrag.map { $0.pool.awake[$0.from] } == "PRO")
+            store.machineDrag = nil
+        }
     }
 
     // A release that never came: a press anywhere puts the row back. Mutation: only a press on a row does; red.

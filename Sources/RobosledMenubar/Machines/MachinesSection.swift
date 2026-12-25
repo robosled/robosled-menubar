@@ -97,11 +97,12 @@ extension Store {
         // A machine no host is known to be may be one that has not said its name.
         let nameless = rows.filter { $0.name == nil }.map(\.mini.name)
         let stranger = nameless.isEmpty ? "not in Settings" : "may be " + (nameless.count == 1 ? nameless[0] : "a host below")
+        let listed = pool.machines.contains { $0.available != nil }
         let ranked = pool.machines.map { m in
             var row = rows.firstIndex { $0.name == m.name }.map { rows.remove(at: $0) }
                 ?? MachineRow(id: "pool " + m.name, host: nil, opens: false, mini: Miniature(name: m.name, document: nil, failure: stranger, readAt: nil, triedAt: nil, now: now), name: m.name)
             row.asleep = pool.asleep(m.name)
-            row.tag = pool.unlisted(m.name).map { "CI place \($0)" }
+            row.tag = pool.unlisted(m.name).map { listed ? "CI state unknown" : "CI place \($0)" }
             return row
         }
         for i in rows.indices {
@@ -109,7 +110,7 @@ extension Store {
             rows[i].twin = name.flatMap { n in ranked.first { $0.name == n }?.mini.name }
             // One that answers without a name has an older robosled. With no machine listed, no pool is known.
             rows[i].tag = name == nil ? (rows[i].mini.failed ? "no CI name yet" : "update robosled")
-                : rows[i].twin == nil && pool.machines.contains { $0.available != nil } ? "no CI pool here" : nil
+                : rows[i].twin == nil && listed ? "no CI pool here" : nil
         }
         let awake = Set(pool.awake), up = { (r: MachineRow) in r.name.map(awake.contains) == true }
         return (ranked.filter(up), ranked.filter { !up($0) } + rows)
@@ -204,7 +205,8 @@ struct Grab: NSViewRepresentable {
 
         override func mouseDown(with e: NSEvent) {
             // One that waited while other rows were drawn was meant for those before: it takes none.
-            (pressed, taken, lifted) = (at(e), e.timestamp < changed ? nil : row(at: at(e)), false)
+            // One without a time, as a program may send, is made now.
+            (pressed, taken, lifted) = (at(e), e.timestamp > 0 && e.timestamp < changed ? nil : row(at: at(e)), false)
         }
 
         override func mouseDragged(with e: NSEvent) {
