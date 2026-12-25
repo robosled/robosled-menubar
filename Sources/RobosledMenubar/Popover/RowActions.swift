@@ -135,12 +135,20 @@ extension Store {
     }
 
     /// Asks, then `robosled cancel <id>` for a run sent to another machine or asking them. The row
-    /// reads "Cancel requested" until the run has ended there and here.
+    /// reads "Cancel requested" until the run has ended there and here. The popover is closed by
+    /// then, so a refusal is told as an alert too.
     func askToCancel(_ run: StatusDocument.Sent) async {
         guard let id = run.id, ask(AlertText.cancel(run, now: now)) else { return }
-        cancelling.insert(id)
-        await act(.cancel(id)) { if $0 != .done { cancelling.remove(id) } }
+        cancelling[id] = now
+        await act(.cancel(id)) { outcome in
+            if outcome != .done { cancelling[id] = nil }
+            if case .refused(let line) = outcome { tell("\(LabelSplit.named(run.label)) was not cancelled. \(SafeText.display(line))") }
+        }
     }
+
+    /// Past the 10 s robosled gives the other machine to confirm, and a reading or two: a run still
+    /// listed then did not get its cancel, as one that a machine took at that moment, and offers it again.
+    static let cancelShownFor: TimeInterval = 20
 
     /// What a reading settles: a reserve it shows, or whose hold ended, is no longer pending; one
     /// sent and still not shown was not taken yet. A move sent is settled; a start, once its
@@ -156,7 +164,7 @@ extension Store {
         starting = starting.filter { id in
             doc.tickets.contains { $0.id == id && $0.live } && !doc.startRequests.contains { $0.ticket == id && $0.unanswered }
         }
-        cancelling.formIntersection(doc.sent.compactMap(\.id))
+        cancelling = cancelling.filter { id, at in doc.sent.contains { $0.id == id } && now.timeIntervalSince(at) < Self.cancelShownFor }
         for (name, ask) in reserves {
             let hold = doc.holds.first { $0.name == name }
             if hold == nil || hold?.targetMiB == ask.mib {

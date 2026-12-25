@@ -63,10 +63,10 @@ package enum AlertText {
         let ago = Formatting.duration(Double(max(0, now.nanosecondsSince1970 - run.sinceNS)) / 1e9)
         return run.asking
             ? Alert(title: "Withdraw the request for \(label)?",
-                    message: "It has asked \(host) for \(ago). Its command does not start: robosled run gives up with a refusal. "
+                    message: "It has looked for a machine for \(ago): \(host). Its command does not start: robosled run gives up with a refusal. "
                         + "If a machine takes it first, it is ended there.",
                     confirm: "Withdraw request")
-            : Alert(title: "End \(label) on \(host)?",
+            : Alert(title: "End \(label) on the machine \(host)?",
                     message: "It was sent \(ago) ago. Its command is ended there, and robosled run gives up with a refusal. "
                         + "If \(host) does not confirm within 10 s, it may still be running there.",
                     confirm: "End run")

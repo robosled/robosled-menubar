@@ -16,8 +16,8 @@ import Testing
     // ("robosled: running"); red.
     @Test func wordsMatchTheBrand() {
         #expect(Self.states.map(MenuBarIcon.words) == [
-            "Robosled: nothing running", "Robosled: 3 running", "Robosled: 3 running, 1 waiting", "Robosled: 12 running, 2 waiting",
-            "Robosled: 99 running", "Robosled: 12 running, 4 waiting", "Robosled: nothing running, 3 waiting",
+            "Robosled: nothing running on this Mac", "Robosled: 3 running", "Robosled: 3 running, 1 waiting", "Robosled: 12 running, 2 waiting",
+            "Robosled: 99 running", "Robosled: 12 running, 4 waiting", "Robosled: nothing running on this Mac, 3 waiting",
             "Robosled: memory pressure", "Robosled: unavailable",
         ])
         #expect(MenuBarIcon.words(.running(150)) == "Robosled: 150 running")

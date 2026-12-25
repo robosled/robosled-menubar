@@ -35,8 +35,8 @@ final class Store {
     /// A move sent, and the tickets asked to start, until a reading settles them.
     var moving: Move?
     var starting: Set<String> = []
-    /// The sent runs asked to end, by id, until they are gone from a reading.
-    var cancelling: Set<RobosledID> = []
+    /// The sent runs asked to end, by id, and when: until they are gone from a reading, or for `cancelShownFor`.
+    var cancelling: [RobosledID: Date] = [:]
     /// The waiting row being dragged, and the gap under the pointer: an insertion line there, or
     /// the "Start now" zone (`start`).
     var drag: (id: String, gap: Int?, start: Bool)?
@@ -71,6 +71,7 @@ final class Store {
     var shownHost: String? { didSet { hostReader.shown = shownHost } }
     /// Asks before an action: a standard alert; a test answers instead.
     @ObservationIgnored var ask: @MainActor (AlertText.Alert) -> Bool = Confirm.ask
+    @ObservationIgnored var tell: @MainActor (String) -> Void = Confirm.tell
 
     @ObservationIgnored let feed: Feed
     let hostReader: HostReader
@@ -147,7 +148,7 @@ final class Store {
         (docker, dockerAt, dockerSource) = (nil, nil, nil)
         (lastSample, holdLiveSince) = (nil, nil)
         // An action in flight finishes into nothing: what it left pending goes with it.
-        (reserves, editing, moving, starting, cancelling, drag, watchAsked) = ([:], nil, nil, [], [], nil, nil)
+        (reserves, editing, moving, starting, cancelling, drag, watchAsked) = ([:], nil, nil, [], [:], nil, nil)
         reserve.end()
         (reservePct, reserve) = (nil, ReserveWriter())
         transitions.restarted()

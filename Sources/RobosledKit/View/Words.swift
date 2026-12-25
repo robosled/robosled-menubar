@@ -15,11 +15,11 @@ package enum Words {
     }
 
     /// The watchdog's level in words. An empty level is no sample in the last 6 s, which is idle
-    /// while no hold is live.
+    /// while no hold is live; with a run sent elsewhere, idle is said of this machine.
     package static func level(_ doc: StatusDocument) -> String {
         let w = doc.watch, live = !doc.holds.isEmpty
         switch w.level {
-        case "": return live ? "No recent reading" : "Idle"
+        case "": return live ? "No recent reading" : doc.sent.isEmpty ? "Idle" : "No job on this machine"
         case "unknown": return "Memory reading failed"
         case "green": return w.learning > 0 && live ? "Learning" : "Memory normal"
         case "yellow": return "Memory tight"

@@ -50,6 +50,15 @@ import Testing
         #expect(sent.map { $0.id?.description } == [nil, nil, id, nil] && sent[0].label == "api:test" && sent[0].sinceNS == 5)
     }
 
+    // Mutation: decode the entries themselves, or the key as an array; the document is refused, red.
+    @Test func anOddSentEntryIsLeftOutAlone() throws {
+        let good: [String: Any] = ["label": "a:b", "host": "air", "since_ns": 5]
+        let odd: [[String: Any]] = [["host": NSNull()], ["since_ns": "5"], ["id": 7], ["asking": "yes"]].map { good.merging($0) { $1 } }
+        let doc = try StatusDocument.decode(Fixture.data("status-queue.json") { $0["sent"] = odd + [good] })
+        #expect(doc.sent.count == 1 && doc.holds.count == 2)
+        #expect(try StatusDocument.decode(Fixture.data("status-queue.json") { $0["sent"] = "none" }).sent.isEmpty)
+    }
+
     // Mutation: make Hold.leftS non-optional; this goes red.
     @Test func aDocumentOfRobosled070Decodes() throws {
         let doc = try StatusDocument.decode(Fixture.data("status-0.7.0.json"))

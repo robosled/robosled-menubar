@@ -27,6 +27,12 @@ extension KeyedDecodingContainer {
     func decodeSeconds(_ key: Key) throws -> Double { Clamp.seconds(try decode(Double.self, forKey: key)) }
 }
 
+/// A value, or nil where it is not one: an array of these outlives an odd entry.
+struct Readable<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: any Decoder) throws { value = try? T(from: decoder) }
+}
+
 /// Thrown for a document or line of a schema other than 1: its keys may mean something else.
 struct OtherSchema: Error {
     let schema: Int64

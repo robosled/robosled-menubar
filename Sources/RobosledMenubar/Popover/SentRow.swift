@@ -1,7 +1,7 @@
 import RobosledKit
 import SwiftUI
 
-/// A run this machine sent to another one, or that asks the others to take it.
+/// A run this machine sent to another one, or that looks for one to take it.
 struct SentRow: Identifiable {
     var id: String { run.id?.description ?? "\(run.label) \(run.host) \(run.sinceNS)" }
     let run: StatusDocument.Sent
@@ -9,9 +9,9 @@ struct SentRow: Identifiable {
     let repo: String?
     let label: String
     let color: Int
-    /// "on air"; "asking air, home-pc" while no machine has taken it.
+    /// The machine's name; while no machine has taken it, "looking for a machine: air, home-pc".
     let place: String
-    /// "Cancel requested", until the run has ended.
+    /// "Cancel requested", for as long as `Store.cancelling` has it.
     let state: String?
     /// Its cancel, from a robosled that can.
     let menu: [RowItem]
@@ -26,10 +26,11 @@ struct SentRowView: View {
     @Environment(\.revealsRowActions) private var reveal
 
     var body: some View {
+        let asking = row.run.asking
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 // A ring, as a waiting job's, while it runs nowhere.
-                Circle().strokeBorder(Palette.label(row.color), lineWidth: row.run.asking ? 1.5 : 3.5).frame(width: 7, height: 7)
+                Circle().strokeBorder(Palette.label(row.color), lineWidth: asking ? 1.5 : 3.5).frame(width: 7, height: 7)
                 LabelText(command: row.command, repo: row.repo, label: row.label)
                 Spacer(minLength: 6)
                 if let state = row.state {
@@ -40,9 +41,12 @@ struct SentRowView: View {
             }
             .roomForAction(!row.menu.isEmpty)
             HStack(spacing: 6) {
-                ChipView(text: row.place, tone: row.run.asking ? nil : .cyan, hover: row.place)
+                // The symbol says it is a machine, whatever its name.
+                ChipView(text: row.place, tone: asking ? nil : .cyan, hover: row.place, symbol: asking ? nil : "desktopcomputer")
+                    .accessibilityLabel(asking ? row.place : "on the machine \(row.place)")
                 Spacer(minLength: 6)
-                RunClock(startNS: row.run.sinceNS, spoken: row.run.asking ? "asking for" : "away for", now: now)
+                // Not its run time: its files travel first.
+                RunClock(startNS: row.run.sinceNS, around: asking ? ("waited ", "") : ("sent ", " ago"), now: now)
             }
             .padding(.leading, 13) // under the command, as a running row's badges are
         }

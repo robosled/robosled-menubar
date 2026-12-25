@@ -267,7 +267,8 @@ package struct StatusDocument: Decodable, Sendable, Equatable {
         (configError, degraded) = (try c.decode(String.self, forKey: .configError), try c.decodeIfPresent(Degraded.self, forKey: .degraded))
         (mem, watch) = (try c.decodeIfPresent(Mem.self, forKey: .mem), try c.decode(Watch.self, forKey: .watch))
         (holds, tickets) = (try c.decode([Hold].self, forKey: .holds), try c.decode([Ticket].self, forKey: .tickets))
-        sent = try c.decodeIfPresent([Sent].self, forKey: .sent) ?? []
+        // An entry this app cannot read is left out: it must not take the jobs and the memory away.
+        sent = ((try? c.decodeIfPresent([Readable<Sent>].self, forKey: .sent)) ?? []).compactMap(\.value)
         cancelRequests = try c.decodeIfPresent([String].self, forKey: .cancelRequests) ?? []
         head = try c.decodeIfPresent(String.self, forKey: .head)
         startRequests = try c.decodeIfPresent([StartRequest].self, forKey: .startRequests) ?? []
