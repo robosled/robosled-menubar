@@ -38,8 +38,12 @@ final class Store {
     /// The waiting row being dragged, and the gap under the pointer: an insertion line there, or
     /// the "Start now" zone (`start`).
     var drag: (id: String, gap: Int?, start: Bool)?
-    /// The machine's row being dragged into another place.
+    /// The machine's row being dragged into another place. Its life is the store's, not the view's:
+    /// setting nil ends the drag, whatever is left of its gesture, as `mayLift` is used up.
     var machineDrag: RowDrag?
+    /// A press of the pointer lifts one row, once.
+    @ObservationIgnored var mayLift = false
+    @ObservationIgnored var dragMonitor: Any?
     /// The watchdog's mode asked for, until a reading follows the call.
     var watchAsked: WatchAsk?
     /// The share of this Mac kept free for the person, from the last reading that gave it; kept
@@ -64,7 +68,7 @@ final class Store {
         }
     }
     /// The machine whose detail the popover shows; nil for this Mac.
-    var shownHost: String? { didSet { hostReader.shown = shownHost } }
+    var shownHost: String? { didSet { (hostReader.shown, machineDrag) = (shownHost, nil) } }
     /// Asks before an action: a standard alert; a test answers instead.
     @ObservationIgnored var ask: @MainActor (AlertText.Alert) -> Bool = Confirm.ask
 
@@ -192,7 +196,7 @@ final class Store {
         let interval = StatusSource.interval(visible: !visible.isEmpty)
         if on { refreshReport() }
         if on, surface == .popover { checkHolds() }
-        if surface == .popover { scanWhileOpen(on); poolReader.setOpen(on); machineDrag = nil }
+        if surface == .popover { scanWhileOpen(on); poolReader.setOpen(on); watchDrags(on) }
         guard let source else { return }
         Task {
             await source.setInterval(interval)

@@ -44,8 +44,7 @@ struct RowDrag {
     let height: CGFloat
     /// How far the pointer went.
     var y: CGFloat = 0
-    /// By Esc: the rows are back, and the rest of the gesture does nothing.
-    var cancelled = false
+    @MainActor static var motion: Animation? { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .snappy(duration: 0.2) }
 
     /// The row's own way, held inside the awake rows, and the place it is over.
     private var way: CGFloat { min(max(y, -CGFloat(from) * height), CGFloat(rows.awake.count - 1 - from) * height) }
@@ -53,19 +52,32 @@ struct RowDrag {
 
     /// How far row `i` is drawn from its place: the lifted one with the pointer, those passed a row aside.
     func shift(_ i: Int) -> CGFloat {
-        if cancelled { return 0 }
         if i == from { return way }
         return i > from && i <= to ? -height : i < from && i >= to ? height : 0
     }
 
     /// The order to store; nil when nothing changed.
-    var order: [String]? { cancelled ? nil : pool.stored(moving: pool.awake[from], to: to > from ? to + 1 : to) }
+    var order: [String]? { pool.stored(moving: pool.awake[from], to: to > from ? to + 1 : to) }
 }
 
 extension Store {
+    /// While the popover is open: a press may lift a row, and ends a drag whose release never came; Esc
+    /// ends one too, and is nobody else's then. Opened or closed, the popover has no drag.
+    func watchDrags(_ on: Bool) {
+        (machineDrag, mayLift) = (nil, false)
+        dragMonitor.map(NSEvent.removeMonitor)
+        dragMonitor = !on ? nil : NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] e in
+            guard let self, e.type != .keyDown || (e.keyCode == 53 && machineDrag != nil) else { return e }
+            withAnimation(RowDrag.motion) { machineDrag = nil }
+            mayLift = e.type == .leftMouseDown
+            return e.type == .keyDown ? nil : e
+        }
+    }
+
     /// The awake machine `name` is dragged `y` from where it was picked up; not while an order is being stored.
     func dragMachine(_ name: String, by y: CGFloat, height: CGFloat) {
-        if machineDrag == nil, !poolReader.storing, let pool = poolReader.shown, let i = pool.awake.firstIndex(of: name) {
+        defer { mayLift = false }
+        if mayLift, !poolReader.storing, let pool = poolReader.shown, let i = pool.awake.firstIndex(of: name) {
             machineDrag = RowDrag(rows: machineRows, pool: pool, from: i, height: height)
         }
         machineDrag?.y = y
@@ -80,7 +92,7 @@ extension Store {
     /// The awake machines in the pool's order, then the others: the sleeping ones, and those with no
     /// pool. Without a pool, every one in Settings' order.
     var machineRows: (awake: [MachineRow], rest: [MachineRow]) {
-        if let d = machineDrag, !d.cancelled { return d.rows }
+        if let d = machineDrag { return d.rows }
         let pool = poolReader.shown
         var rows = miniatures.map { MachineRow(id: $0.host ?? "This Mac", host: $0.host, mini: $0.mini, name: $0.host.map { hostReader.names[$0] } ?? pool?.here) }
         guard let pool, !rows.isEmpty else { return (rows, []) }
@@ -102,9 +114,6 @@ struct MachinesSection: View {
     @State private var height: CGFloat = 37
     /// On while a row is dragged; off also when the system ends the gesture without a release.
     @GestureState private var dragging = false
-    @State private var escape: Any?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var motion: Animation? { reduceMotion ? nil : .snappy(duration: 0.2) }
 
     var body: some View {
         let (awake, rest) = store.machineRows, pool = store.poolReader.shown
@@ -126,16 +135,9 @@ struct MachinesSection: View {
             .padding(.vertical, 8)
             // Not a row's own space: a row moves under the pointer.
             .coordinateSpace(.named("machines"))
-            .onChange(of: dragging) { _, on in
-                escape.map(NSEvent.removeMonitor)
-                escape = !on ? nil : NSEvent.addLocalMonitorForEvents(matching: .keyDown) { key in
-                    guard key.keyCode == 53 else { return key }
-                    withAnimation(motion) { store.machineDrag?.cancelled = true }
-                    return nil
-                }
-                // A release has stored its order by now; without one nothing is stored.
-                if !on { withAnimation(motion) { store.machineDrag = nil } }
-            }
+            // A release has stored its order by now; without one, or as the app loses the pointer, none is.
+            .onChange(of: dragging) { if !dragging { withAnimation(RowDrag.motion) { store.machineDrag = nil } } }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in withAnimation(RowDrag.motion) { store.machineDrag = nil } }
         }
     }
 
@@ -143,7 +145,7 @@ struct MachinesSection: View {
 
     /// The awake row `i` of `names`: dragged up and down among them, or moved from its menu.
     private func ordered(_ row: MachineRow, _ i: Int, _ names: [String], _ pool: Pool) -> some View {
-        let drag = store.machineDrag, lifted = drag.map { $0.from == i && !$0.cancelled } ?? false, shift = drag?.shift(i) ?? 0
+        let drag = store.machineDrag, lifted = drag?.from == i, shift = drag?.shift(i) ?? 0
         return MiniatureView(row: row, movable: true, inset: 28, open: open)
             .background {
                 if lifted {
@@ -154,16 +156,16 @@ struct MachinesSection: View {
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             .offset(y: shift)
-            .animation(lifted ? nil : motion, value: shift)
+            .animation(lifted ? nil : RowDrag.motion, value: shift)
             .zIndex(lifted ? 1 : 0)
             .pointerStyle(lifted ? .grabActive : nil)
             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("machines"))
                 .updating($dragging) { _, on, _ in on = true }
                 .onChanged { store.dragMachine(names[i], by: $0.translation.height, height: height) }
-                .onEnded { _ in withAnimation(motion) { _ = store.endMachineDrag() } })
+                .onEnded { _ in withAnimation(RowDrag.motion) { _ = store.endMachineDrag() } })
             .rowMenu(store.poolReader.storing ? [] : (i > 0 ? [.moveUp] : []) + (i < names.count - 1 ? [.moveDown] : [])) { item in
                 guard let order = item.gap(i, of: names.count).flatMap({ pool.stored(moving: names[i], to: $0) }) else { return }
-                withAnimation(motion) { _ = store.poolReader.store(order) }
+                withAnimation(RowDrag.motion) { _ = store.poolReader.store(order) }
             }
     }
 }
@@ -195,7 +197,7 @@ private struct MiniatureView: View {
         }
         .padding(.leading, inset).padding(.trailing, 14).padding(.vertical, 3)
         .overlay(alignment: .leading) {
-            if movable { Image(systemName: "line.3.horizontal").font(.caption).foregroundStyle(.secondary).padding(.leading, 11).frame(width: inset, alignment: .leading).frame(maxHeight: .infinity).contentShape(Rectangle()).pointerStyle(.grabIdle) }
+            if movable { Image(systemName: "line.3.horizontal").font(.caption).foregroundStyle(.secondary).padding(.leading, 11).frame(width: inset, alignment: .leading).frame(maxHeight: .infinity).contentShape(Rectangle()).pointerStyle(.grabIdle).accessibilityHidden(true) }
         }
         .contentShape(Rectangle())
         // A Button, which would take the press a drag begins with, but for its pressed look.

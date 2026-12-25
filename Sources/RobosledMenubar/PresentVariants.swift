@@ -204,7 +204,7 @@ extension Present {
     private static func order(_ name: String, _ pool: String?, drag: Bool = false) -> Variant {
         .init(name: name, fixture: "idle", change: { $0["cpus"] = 12 }, seed: { s in
             s.hostReader.names = ["air-host": "AIRHOST", "pc-host": "PCHOST"]
-            if drag { s.dragMachine("MACBOOK", by: -52, height: 37) }
+            if drag { s.mayLift = true; s.dragMachine("MACBOOK", by: -52, height: 37) }
         }, hosts: ["air-host", "pc-host"], pool: pool)
     }
 
