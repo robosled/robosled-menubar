@@ -43,6 +43,23 @@ import Testing
         #expect(MenuBarIcon.parcels(waiting: 1) == 1 && MenuBarIcon.parcels(waiting: 0) == 0 && MenuBarIcon.parcels(waiting: -1) == 0)
     }
 
+    // As many parcels are drawn as counted, for a long queue too: the runs of alpha down their middle.
+    // Mutation: a fifth place that is not counted, or a cap of its own above the places; red.
+    @Test func asManyParcelsAreDrawnAsCounted() throws {
+        for n in [0, 1, 3, 4, 9] {
+            let column = try Self.pixels(.waiting(running: 0, waiting: n)).enumerated().filter { $0.offset % 44 == 40 }.map { $0.element > 0 }
+            #expect(zip([false] + column, column).count { !$0 && $1 } == MenuBarIcon.parcels(waiting: n), "\(n)")
+        }
+    }
+
+    // The parcels, right of the head, and the unavailable icon are at 45 %. Mutation: either at 35 % or 55 %; red.
+    @Test func parcelsAndUnavailableAreAt45Percent() throws {
+        let parcels = try Self.pixels(.waiting(running: 0, waiting: 4)).enumerated().filter { $0.offset % 44 >= 38 }.map(\.element)
+        for alpha in [try #require(parcels.max()), try #require(Self.pixels(.unavailable).max())] {
+            #expect(abs(Double(alpha) / 255 - 0.45) < 0.02, "\(alpha)")
+        }
+    }
+
     // Mutation: keep the 18-point width; red.
     @Test func iconIsA22By18Template() {
         for state in Self.states {

@@ -154,9 +154,10 @@ private func check(_ change: [String: Any] = [:]) throws -> StatusDocument.Hold 
         #expect(ReserveField.tooOld == "robosled on this Mac is too old to set a reserve: update it")
     }
 
-    // Mutation: print one decimal always; 3.25 reads 3.3, red.
+    // Mutation: print one decimal always; 3.25 reads 3.3, red. Mutation: multiply
+    // before dividing; the largest size traps, red.
     @Test(arguments: [(Int64(8192), "8.0 GiB"), (3328, "3.25 GiB"), (3840, "3.75 GiB"), (3584, "3.5 GiB"), (8000, "7.8 GiB"),
-                      (256, "0.25 GiB"), (0, "0.0 GiB"), (3174, "3.1 GiB")] as [(Int64, String)])
+                      (256, "0.25 GiB"), (0, "0.0 GiB"), (3174, "3.1 GiB"), (.max, "9007199254740992.0 GiB")] as [(Int64, String)])
     func gib(_ mib: Int64, _ want: String) {
         #expect(Formatting.gib(mib) == want)
     }

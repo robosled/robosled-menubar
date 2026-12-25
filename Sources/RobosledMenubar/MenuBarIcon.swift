@@ -41,8 +41,9 @@ enum MenuBarIcon {
     /// The count's size in points: one digit larger, two as wide as the screen allows.
     nonisolated static func points(_ digits: String) -> CGFloat { digits.count == 1 ? 11.5 : 9.6 }
 
-    /// The parcels beside the head: one per waiting command, at most four.
-    nonisolated static func parcels(waiting: Int) -> Int { min(max(waiting, 0), 4) }
+    /// The parcels beside the head, from the ground up: one per waiting command, as many as have a place.
+    nonisolated private static let parcelTops: [CGFloat] = [14.4, 10.0, 5.6, 1.2]
+    nonisolated static func parcels(waiting: Int) -> Int { min(max(waiting, 0), parcelTops.count) }
 
     /// The screen and its corner radius; the marks on it are cut through the head.
     nonisolated private static let screen = NSRect(x: 2.0, y: 4.2, width: 13.6, height: 11.6), corner: CGFloat = 3.4
@@ -75,7 +76,7 @@ enum MenuBarIcon {
             }
         })
         NSColor.black.withAlphaComponent(0.45).set()
-        for y in [14.4, 10.0, 5.6, 1.2].prefix(parcels(waiting: waiting)) { rounded(18.4, y, 3.6, 3.6, 1.1) }
+        for y in parcelTops.prefix(parcels(waiting: waiting)) { rounded(18.4, y, 3.6, 3.6, 1.1) }
         context.cgContext.endTransparencyLayer()
     }
 

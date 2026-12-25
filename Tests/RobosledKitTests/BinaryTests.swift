@@ -231,6 +231,21 @@ import Testing
         #expect(got.count == bulk.count && asked <= 16, "asked \(asked) times")
     }
 
+    // Given up with more to read, as when a descendant keeps writing: what was read by then, and no
+    // more. The child "exits" at the 20th pass, so a drain without its bound ends too.
+    // Mutation: `while true` for `while !gaveUp()`; it reads all of it, red.
+    @Test func pastGivingUpNothingMoreIsRead() throws {
+        var fds: [Int32] = [-1, -1], size: Int32 = 1 << 20, passes = 0
+        try #require(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0)
+        defer { close(fds[1]) }
+        for (fd, opt) in [(fds[1], SO_SNDBUF), (fds[0], SO_RCVBUF)] { setsockopt(fd, SOL_SOCKET, opt, &size, socklen_t(MemoryLayout<Int32>.size)) }
+        _ = fcntl(fds[1], F_SETFL, O_NONBLOCK)
+        let bulk = [UInt8](repeating: 7, count: 256 << 10)
+        try #require(bulk.withUnsafeBytes { write(fds[1], $0.baseAddress, $0.count) } == bulk.count)
+        let got = Runner.drain(fds[0], exited: { passes += 1; return passes >= 20 }, gaveUp: { true }, limit: 1 << 20)
+        #expect(passes == 1 && !got.isEmpty && got.count < bulk.count, "\(passes) passes")
+    }
+
     // Mutation: ignore `environment` (pass the app's own alone); red.
     @Test func theEnvironmentIsLaidOverTheAppsOwn() async {
         let r = await Runner.process.run(
