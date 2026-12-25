@@ -102,7 +102,7 @@ extension Store {
             var row = rows.firstIndex { $0.name == m.name }.map { rows.remove(at: $0) }
                 ?? MachineRow(id: "pool " + m.name, host: nil, opens: false, mini: Miniature(name: m.name, document: nil, failure: stranger, readAt: nil, triedAt: nil, now: now), name: m.name)
             row.asleep = pool.asleep(m.name)
-            row.tag = pool.unlisted(m.name).map { listed ? "CI state unknown" : "CI place \($0)" }
+            row.tag = pool.unlisted(m.name).map { listed ? "CI unknown" : "CI place \($0)" }
             return row
         }
         for i in rows.indices {

@@ -118,7 +118,7 @@ private final class FakePool: Sendable {
         #expect(rows.rest.map(\.tag) == ["CI place 1", "CI place 2", "no CI name yet", nil])
         fake.machines.withLock { $0 = "PRO" }
         await store.poolReader.read()
-        #expect(store.machineRows.awake.map(\.id) == ["This Mac"] && store.machineRows.rest.first?.tag == "CI state unknown")
+        #expect(store.machineRows.awake.map(\.id) == ["This Mac"] && store.machineRows.rest.first?.tag == "CI unknown")
     }
 
     // The app starts again while the PC sleeps: its name was kept. Mutation: do not write the names, or
