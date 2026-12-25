@@ -21,9 +21,7 @@ struct Feed: Sendable {
     var signal: @Sendable (pid_t, Int32) -> Int32 = { kill($0, $1) == 0 ? 0 : errno }
     /// The choices made in Settings are kept in the app's defaults; a fixture keeps none.
     var keepsChoices = false
-    var defaults: UserDefaults? { keepsChoices ? suite.map { UserDefaults(suiteName: $0)! } ?? .standard : nil }
-    /// Another place for them than the app's own, for a test.
-    var suite: String? = nil
+    var defaults: UserDefaults? { keepsChoices ? .standard : nil }
     /// What the outside list is built from: the process table, and the session's apps. Only
     /// `live` reads the real ones; by default nothing is listed, so no test can reach them. Both
     /// are read off the main actor.

@@ -8,7 +8,8 @@ package struct Pool: Sendable, Equatable {
 
     /// This Mac's name.
     package let here: String
-    /// Every machine of the pool, the first preferred.
+    /// Every machine of the pool, the first preferred. One of the order that shuntman does not list
+    /// now, as when it could not read a repository, is asleep: only a drop changes its place.
     package private(set) var machines: [Machine]
     /// The order in force; empty for none.
     package private(set) var order: [String]
@@ -28,8 +29,10 @@ package struct Pool: Sendable, Equatable {
         }
         guard let raw = try? JSONDecoder().decode(Raw.self, from: json), !raw.machines.isEmpty else { return nil }
         var seen: Set<String> = []
-        machines = raw.machines.filter { Self.isName($0.machine) && seen.insert($0.machine).inserted }.map { Machine(name: $0.machine, available: $0.available) }
-        (here, order) = (raw.machine.uppercased(), raw.order?.machines.filter(Self.isName) ?? [])
+        let listed = raw.machines.filter { Self.isName($0.machine) && seen.insert($0.machine).inserted }.map { Machine(name: $0.machine, available: $0.available) }
+        seen = []
+        (here, order) = (raw.machine.uppercased(), raw.order?.machines.filter { Self.isName($0) && seen.insert($0).inserted } ?? [])
+        machines = Self.ranked(listed, by: order)
     }
 
     package var awake: [String] { machines.filter(\.available).map(\.name) }
@@ -43,8 +46,12 @@ package struct Pool: Sendable, Equatable {
     /// The pool with `names` as its order, before shuntman says so.
     package func showing(_ names: [String]) -> Pool {
         var p = self
-        (p.order, p.machines) = (names, names.compactMap { n in machines.first { $0.name == n } } + machines.filter { !names.contains($0.name) })
+        (p.order, p.machines) = (names, Self.ranked(machines, by: names))
         return p
+    }
+
+    private static func ranked(_ machines: [Machine], by order: [String]) -> [Machine] {
+        order.map { n in machines.first { $0.name == n } ?? Machine(name: n, available: false) } + machines.filter { !order.contains($0.name) }
     }
 
     /// The order a drop stores: the awake machine `name` put into gap `gap` of the awake ones (0 above

@@ -12,7 +12,7 @@ private final class FakePool: Sendable {
     let refusal = Mutex<RunResult?>(nil)
     let clock = TestClock(Date(timeIntervalSince1970: 1_798_156_377))
 
-    @MainActor func store(suite: String? = nil) async -> Store {
+    @MainActor func store() async -> Store {
         let runner = Runner { exe, args, _, _ in
             if exe.lastPathComponent == "shuntman" {
                 self.calls.withLock { $0.append(args) }
@@ -29,7 +29,7 @@ private final class FakePool: Sendable {
             return RunResult(exitCode: 0, stdout: try! JSONSerialization.data(withJSONObject: raw))
         }
         var feed = Feed(find: { _ in nil }, runner: runner, clock: { self.clock.now })
-        (feed.shuntman, feed.suite, feed.keepsChoices) = (URL(filePath: "/fake/shuntman"), suite, suite != nil)
+        feed.shuntman = URL(filePath: "/fake/shuntman")
         let store = Store(feed: feed)
         store.hostNames = ["old-host", "air-host", "pc-host"]
         await store.hostReader.readAll()
@@ -39,18 +39,16 @@ private final class FakePool: Sendable {
 }
 
 @MainActor @Suite(.timeLimit(.minutes(1))) struct OrderTests {
-    // The PC sleeps after its name was read: it is found by the name remembered, also by the app's
-    // next run. Mutation: forget the name with a failed read, or keep it in memory alone; the PC is
-    // a second row, red. Mutation: judge by `ssh`; red. Mutation: no row for LAB, not in Settings; red.
+    // The PC sleeps after its name was read: it is found by the name remembered.
+    // Mutation: forget the name with a failed read; the PC is a second row, red. Mutation: judge by `ssh`; red. Mutation: no row for LAB, not in Settings; red.
     @Test func awakeFirstThenTheRest() async throws {
-        let fake = FakePool(), suite = "robosled-test-\(UUID().uuidString)"
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
-        let first = await fake.store(suite: suite)
-        #expect(first.machineRows.awake.map(\.id) == ["pc-host", "air-host", "This Mac"] && first.machineRows.rest.map(\.id) == ["old-host"])
+        let fake = FakePool(), store = await fake.store()
+        #expect(store.machineRows.awake.map(\.id) == ["pc-host", "air-host", "This Mac"] && store.machineRows.rest.map(\.id) == ["old-host"])
         fake.machines.withLock { $0 = "-PC LAB AIR" }
-        let store = await fake.store(suite: suite)
+        await store.hostReader.readAll()
+        await store.poolReader.read()
         let rows = store.machineRows
-        #expect(rows.awake.map(\.id) == ["LAB", "air-host"] && rows.rest.map(\.id) == ["pc-host", "This Mac", "old-host"])
+        #expect(rows.awake.map(\.id) == ["pool LAB", "air-host"] && rows.rest.map(\.id) == ["pc-host", "This Mac", "old-host"])
         #expect(rows.rest.map(\.line).first == "asleep or off · returns to place 1" && rows.awake[0].line == "not in Settings")
         #expect(rows.rest.map(\.tag) == [nil, "no CI pool here", nil])
     }
@@ -77,13 +75,32 @@ private final class FakePool: Sendable {
         #expect(store.machineRows.awake.map(\.id) == ["pc-host", "air-host", "This Mac"])
     }
 
-    // Mutation: keep the rows as dropped after a refusal; red. Mutation: say nothing; red.
+    // Mutation: keep the rows as dropped after a refusal; red. Mutation: say nothing; red. Mutation:
+    // keep the line until the next drop; it is there after 11 s, red.
     @Test(arguments: [(RunResult(exitCode: 1, stderr: Data("shuntman: cannot write order.json\n".utf8)), "shuntman: cannot write order.json"),
                       (RunResult(exitCode: 143, timedOut: true), "shuntman did not answer in time; it may have stored the order")])
     func aRefusedDropGoesBack(end: RunResult, why: String) async {
         let fake = FakePool(), store = await fake.store()
         fake.refusal.withLock { $0 = end }
         await store.poolReader.store(["PRO", "PC", "AIR"])
-        #expect(store.machineRows.awake.map(\.id) == ["pc-host", "air-host", "This Mac"] && store.poolReader.failure == why)
+        #expect(store.machineRows.awake.map(\.id) == ["pc-host", "air-host", "This Mac"] && store.poolReader.failure?.text == why)
+        fake.clock.advance(11)
+        await store.poolReader.read()
+        #expect(store.poolReader.failure == nil)
+    }
+
+    // † Let go outside any row, a drag is over; one begun in the other list ends it too. Mutation:
+    // do not watch the button; the machine stays dragged, red at the time limit. Mutation: leave
+    // the other list's drag set; red.
+    @Test func aDragLetGoOutsideIsOver() async {
+        let store = await FakePool().store(), pressed = Mutex(true)
+        (store.mousePressed, store.dragGrace) = ({ pressed.withLock { $0 } }, .zero)
+        store.beginDrag(\.machineDrag, "AIR")
+        store.beginDrag(\.drag, "a ticket")
+        #expect(store.machineDrag == nil && store.drag?.id == "a ticket")
+        store.beginDrag(\.machineDrag, "AIR")
+        #expect(store.machineDrag?.id == "AIR" && store.drag == nil)
+        pressed.withLock { $0 = false }
+        await waitFor("the drag's end") { store.machineDrag == nil }
     }
 }

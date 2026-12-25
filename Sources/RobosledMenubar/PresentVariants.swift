@@ -140,7 +140,7 @@ extension Present {
         // No quiet job, so each ticket's own reason shows; web@app dragged over the gap above api:build.
         .init(name: "queue-v2", fixture: "v2-busy", change: { edit(&$0, "holds") { $0["quiet"] = false } }, seed: { s in
             guard let t = s.document?.tickets, t.count == 3 else { return }
-            s.drag = (t[2].id, 1, false)
+            s.drag = (t[2].id, 1)
         }),
         .init(name: "quiet", fixture: "v2-busy", change: { edit(&$0, "holds") { $0["quiet"] = $0["label"] as? String != "check@web-app" } }),
         .init(name: "machines", fixture: "v2-busy", change: { $0["cpus"] = 12 }, hosts: ["build-host", "test-host", "lab-host"]),
@@ -197,11 +197,11 @@ extension Present {
         reserve(0), reserve(25), reserve(60),
         // The CI order: all awake, one asleep, the last being dragged above the second, no shuntman.
         order("order", "PCHOST AIRHOST MACBOOK"), order("order-asleep", "-PCHOST AIRHOST MACBOOK"),
-        order("order-drag", "PCHOST AIRHOST MACBOOK", drag: ("MACBOOK", 1, false)), order("order-none", nil),
+        order("order-drag", "PCHOST AIRHOST MACBOOK", drag: ("MACBOOK", 1)), order("order-none", nil),
         .init(name: "reserve-hosts", fixture: "idle", change: reserve(25).change, hosts: ["build-host", "old-host", "test-host"]),
     ]
 
-    private static func order(_ name: String, _ pool: String?, drag: (id: String, gap: Int?, start: Bool)? = nil) -> Variant {
+    private static func order(_ name: String, _ pool: String?, drag: RowDrag? = nil) -> Variant {
         .init(name: name, fixture: "idle", change: { $0["cpus"] = 12 }, seed: { s in
             s.hostReader.names = ["air-host": "AIRHOST", "pc-host": "PCHOST"]
             s.machineDrag = drag

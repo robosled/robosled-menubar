@@ -32,6 +32,15 @@ private func pool(_ machines: String, order: String? = nil) -> Pool? {
         #expect(p.stored(moving: name, to: gap)?.joined(separator: " ") == stored)
     }
 
+    // † shuntman could not read a repository for a minute: a machine of the order is missing from
+    // `machines`. It keeps its place, as a sleeping one does. Mutation: rank `machines` alone; red.
+    @Test func aMachineOfTheOrderIsNeverLost() throws {
+        let p = try #require(pool("AIR PRO LAB", order: "PC AIR PRO PC"))
+        #expect(p.asleep("PC") == "asleep or off · returns to place 1" && p.awake == ["AIR", "PRO", "LAB"])
+        #expect(p.stored(moving: "PRO", to: 0) == ["PRO", "AIR", "LAB", "PC"])
+        #expect(p.showing(["PRO", "AIR", "LAB", "PC"]).asleep("PC") == "asleep or off · returns to place 4")
+    }
+
     // Mutation: count from 0; red. Mutation: say a place with no order in force; red. Mutation: rank
     // by the pool's own order while another is asked; "place 1" after the drop, red.
     @Test func whereASleepingMachineReturns() throws {

@@ -36,10 +36,15 @@ final class Store {
     var moving: Move?
     var starting: Set<String> = []
     /// The waiting row being dragged, and the gap under the pointer: an insertion line there, or
-    /// the "Start now" zone (`start`).
-    var drag: (id: String, gap: Int?, start: Bool)?
+    /// the "Start now" zone (`overStart`).
+    var drag: RowDrag?
+    var overStart = false
     /// The machine being dragged, by its name in the pool, as `drag`.
-    var machineDrag: (id: String, gap: Int?, start: Bool)?
+    var machineDrag: RowDrag?
+    @ObservationIgnored var mousePressed: @MainActor () -> Bool = { NSEvent.pressedMouseButtons != 0 }
+    /// How long after the button's release a drop may still come.
+    @ObservationIgnored var dragGrace: Duration = .milliseconds(500)
+    @ObservationIgnored var dragEnd: Task<Void, Never>?
     /// The watchdog's mode asked for, until a reading follows the call.
     var watchAsked: WatchAsk?
     /// The share of this Mac kept free for the person, from the last reading that gave it; kept

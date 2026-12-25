@@ -1,4 +1,3 @@
-import AppKit
 import RobosledKit
 import SwiftUI
 
@@ -44,7 +43,7 @@ extension Store {
         guard let pool, !rows.isEmpty else { return (rows, []) }
         let ranked = pool.machines.map { m in
             var row = rows.firstIndex { $0.name == m.name }.map { rows.remove(at: $0) }
-                ?? MachineRow(id: m.name, host: nil, opens: false, mini: Miniature(name: m.name, document: nil, failure: "not in Settings", readAt: nil, triedAt: nil, now: now), name: m.name)
+                ?? MachineRow(id: "pool " + m.name, host: nil, opens: false, mini: Miniature(name: m.name, document: nil, failure: "not in Settings", readAt: nil, triedAt: nil, now: now), name: m.name)
             row.asleep = pool.asleep(m.name)
             return row
         }
@@ -70,13 +69,12 @@ struct MachinesSection: View {
                 if !awake.isEmpty && !rest.isEmpty { Divider().padding(.horizontal, 14).padding(.vertical, 3) }
                 ForEach(rest) { MiniatureView(row: $0, open: open).opacity($0.asleep == nil ? 1 : 0.7) }
                 Group {
-                    if let failure = store.poolReader.failure { Label(failure, systemImage: "exclamationmark.triangle") }
+                    if let failure = store.poolReader.failure { Label(failure.text, systemImage: "exclamationmark.triangle").lineLimit(1) }
                     if pool != nil { Text("New CI jobs go to the first machine that is awake and has room. Jobs tied to macOS or arm64, and runs started by hand, stay where they are.") }
                 }
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.top, 5)
             }
             .padding(.vertical, 8)
-            .onContinuousHover { _ in if store.machineDrag != nil, NSEvent.pressedMouseButtons == 0 { store.machineDrag = nil } }
         }
     }
 
@@ -85,7 +83,7 @@ struct MachinesSection: View {
     /// The awake row `i` of `names`: dragged, or moved from its menu.
     private func ordered(_ row: MachineRow, _ i: Int, _ names: [String], _ pool: Pool) -> some View {
         let move = { (from: Int, gap: Int) in
-            guard let order = pool.stored(moving: names[from], to: gap) else { return false }
+            guard !store.poolReader.storing, let order = pool.stored(moving: names[from], to: gap) else { return false }
             Task { await store.poolReader.store(order) }
             return true
         }
@@ -124,8 +122,10 @@ private struct MiniatureView: View {
         .padding(.horizontal, 14).padding(.vertical, 3)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        // A Button would take the press a drag begins with.
+        // A Button, which would take the press a drag begins with, but for its pressed look.
         .onTapGesture { open(row) }
+        .focusable(row.opens, interactions: .activate)
+        .onKeyPress(.space) { open(row); return .handled }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(row.opens ? .isButton : [])
         .accessibilityAction { open(row) }

@@ -72,7 +72,7 @@ struct StartZone: View {
     let dismiss: () -> Void
 
     var body: some View {
-        let on = store.drag?.start == true
+        let on = store.overStart
         Text(on ? "Start now: \(row.label)" : "Start now").font(.callout).lineLimit(1).truncationMode(.middle)
             .frame(maxWidth: .infinity).padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Color.accentColor : .secondary, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
@@ -85,11 +85,28 @@ private struct InsertionLine: View {
     var body: some View { Capsule().fill(Color.accentColor).frame(height: 2).padding(.horizontal, 10).offset(y: -1) }
 }
 
+/// The row being dragged, and the gap of its list under the pointer.
+typealias RowDrag = (id: String, gap: Int?)
+
+extension Store {
+    /// One drag at a time over both lists. Let go outside, it says nothing: the button's release ends it.
+    func beginDrag(_ list: ReferenceWritableKeyPath<Store, RowDrag?>, _ id: String) {
+        (drag, machineDrag) = (nil, nil)
+        self[keyPath: list] = (id, nil)
+        dragEnd?.cancel()
+        dragEnd = Task {
+            while mousePressed(), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+            try? await Task.sleep(for: dragGrace)
+            if !Task.isCancelled { (drag, machineDrag, overStart) = (nil, nil, false) }
+        }
+    }
+}
+
 /// A row of a list that dragging puts in another order: the insertion line in the gap under the
 /// pointer, and `drop` with the row dragged and the gap it was let go in.
 struct Reorders: ViewModifier {
     let store: Store
-    let drag: ReferenceWritableKeyPath<Store, (id: String, gap: Int?, start: Bool)?>
+    let drag: ReferenceWritableKeyPath<Store, RowDrag?>
     let index: Int
     let ids: [String]
     let movable: Bool
@@ -103,7 +120,7 @@ struct Reorders: ViewModifier {
             .overlay(alignment: .top) { if gap == index { InsertionLine() } }
             .overlay(alignment: .bottom) { if gap == ids.count && index == ids.count - 1 { InsertionLine() } }
             .draggable(if: movable) {
-                store[keyPath: drag] = (ids[index], nil, false)
+                store.beginDrag(drag, ids[index])
                 return NSItemProvider(object: ids[index] as NSString)
             }
             .onDrop(of: [.text], delegate: RowDrop(row: self, height: height))
@@ -144,22 +161,21 @@ private struct StartDrop: DropDelegate {
     func validateDrop(info: DropInfo) -> Bool { store.drag != nil }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        store.drag?.start = true
+        store.overStart = true
         return DropProposal(operation: .move)
     }
 
-    func dropExited(info: DropInfo) { store.drag?.start = false }
+    func dropExited(info: DropInfo) { store.overStart = false }
 
     func performDrop(info: DropInfo) -> Bool {
-        store.drag = nil
+        (store.drag, store.overStart) = (nil, false)
         Task { await store.startNow(ticket, host: host, beforeAsking: dismiss) }
         return true
     }
 }
 
 extension View {
-    /// Draggable only `if`; a drag ended outside any drop is noticed at the next hover without a
-    /// button pressed (`ListsSection`).
+    /// Draggable only `if`.
     @ViewBuilder fileprivate func draggable(if on: Bool, _ provider: @escaping () -> NSItemProvider) -> some View {
         if on { onDrag(provider) } else { self }
     }
