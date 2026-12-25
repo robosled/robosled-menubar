@@ -90,6 +90,20 @@ import Testing
         #expect(store.live?.asking.first?.state == nil && store.live?.failure == "robosled: no such ticket is waiting")
     }
 
+    // On another machine's page, with labels this Mac has not seen, one of them still asking.
+    // Mutation: leave them out of the page's colours, or ask for this Mac's; every one is the first, red.
+    @Test func anotherMachinesRunsHaveColours() async throws {
+        let rig = try Rig(), store = rig.store()
+        try rig.edit { raw in
+            (raw["holds"], raw["tickets"]) = ([Any](), [Any]())
+            raw["sent"] = ["a", "b", "c"].map { ["label": $0, "host": "air", "since_ns": 5, "asking": $0 == "c"] as [String: Any] }
+        }
+        store.shownHost = "test-host"
+        await store.hostReader.readAll()
+        guard case .live(let live) = store.popover(host: "test-host").body else { Issue.record("no document"); return }
+        #expect((live.away + live.asking).map { $0.color % Palette.jobColors.count } == [0, 1, 2] && store.labelColors.labels.isEmpty)
+    }
+
     // Mutation: offer Cancel on another machine's own sent run; its click would cancel here, red.
     @Test func anotherMachinesRunHasNoCancel() async throws {
         let rig = try Rig()

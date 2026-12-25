@@ -434,7 +434,7 @@ extension Store {
         let requested = s.id.flatMap { cancelling[$0] } != nil
         return SentRow(
             run: s, command: SafeText.display(split.command), repo: split.repo.map(SafeText.display), label: SafeText.display(s.label),
-            color: color(s.label), place: (s.asking ? "looking for a machine: " : "") + SafeText.display(s.host), state: requested ? "Cancel requested" : nil,
+            color: color(s.label, page: remote != nil), place: (s.asking ? "looking for a machine: " : "") + SafeText.display(s.host), state: requested ? "Cancel requested" : nil,
             menu: s.id == nil || requested || remote != nil ? [] : [s.asking ? .cancel : .cancelRun])
     }
 

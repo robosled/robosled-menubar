@@ -119,7 +119,7 @@ final class Store {
 
     private func colorPage() {
         guard let shownHost, let doc = document(on: shownHost) else { return }
-        let labels = doc.holds.map(\.label) + doc.tickets.map(\.label)
+        let labels = doc.holds.map(\.label) + doc.tickets.map(\.label) + doc.sent.map(\.label)
         var colors = pageColors ?? labelColors
         colors.see(labels, live: Set(labels), palette: Palette.jobColors.count, at: now)
         pageColors = colors
