@@ -35,6 +35,8 @@ final class Store {
     /// A move sent, and the tickets asked to start, until a reading settles them.
     var moving: Move?
     var starting: Set<String> = []
+    /// The sent runs asked to end, by id, and when: until they are gone from a reading, or for `cancelShownFor`.
+    var cancelling: [RobosledID: Date] = [:]
     /// The waiting row being dragged, and the gap under the pointer: an insertion line there, or
     /// the "Start now" zone (`start`).
     var drag: (id: String, gap: Int?, start: Bool)?
@@ -78,6 +80,7 @@ final class Store {
     private(set) var pageColors: LabelColors?
     /// Asks before an action: a standard alert; a test answers instead.
     @ObservationIgnored var ask: @MainActor (AlertText.Alert) -> Bool = Confirm.ask
+    @ObservationIgnored var tell: @MainActor (String) -> Void = Confirm.tell
 
     @ObservationIgnored let feed: Feed
     let hostReader: HostReader
@@ -116,7 +119,7 @@ final class Store {
 
     private func colorPage() {
         guard let shownHost, let doc = document(on: shownHost) else { return }
-        let labels = doc.holds.map(\.label) + doc.tickets.map(\.label)
+        let labels = doc.holds.map(\.label) + doc.tickets.map(\.label) + doc.sent.map(\.label)
         var colors = pageColors ?? labelColors
         colors.see(labels, live: Set(labels), palette: Palette.jobColors.count, at: now)
         pageColors = colors
@@ -163,7 +166,7 @@ final class Store {
         (docker, dockerAt, dockerSource) = (nil, nil, nil)
         (lastSample, holdLiveSince) = (nil, nil)
         // An action in flight finishes into nothing: what it left pending goes with it.
-        (reserves, editing, moving, starting, drag, watchAsked) = ([:], nil, nil, [], nil, nil)
+        (reserves, editing, moving, starting, cancelling, drag, watchAsked) = ([:], nil, nil, [], [:], nil, nil)
         reserve.end()
         (reservePct, reserve) = (nil, ReserveWriter())
         transitions.restarted()
@@ -364,8 +367,8 @@ final class Store {
         if snapshot.newSamples > 0 { lastSample = at }
         record = snapshot
         transitions.read(errors: snapshot.errors).forEach(Log.telemetry.say)
-        let labels = (doc?.holds.map(\.label) ?? []) + (doc?.tickets.map(\.label) ?? []) + snapshot.runs.attempts.values.map(\.label)
-        let live = doc.map { Set($0.holds.map(\.label) + $0.tickets.map(\.label)) }
+        let labels = (doc?.holds.map(\.label) ?? []) + (doc?.tickets.map(\.label) ?? []) + (doc?.sent.map(\.label) ?? []) + snapshot.runs.attempts.values.map(\.label)
+        let live = doc.map { Set($0.holds.map(\.label) + $0.tickets.map(\.label) + $0.sent.map(\.label)) }
         labelColors.see(labels, live: live, palette: Palette.jobColors.count, at: at)
         recordState = feed.record ?? RecordState(now: at, lastSample: lastSample, holdLiveSince: holdLiveSince)
         #if DEBUG

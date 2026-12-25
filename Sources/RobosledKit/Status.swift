@@ -18,6 +18,8 @@ package struct StatusDocument: Decodable, Sendable, Equatable {
     package let watch: Watch
     package let holds: [Hold]
     package let tickets: [Ticket]
+    /// The runs this machine gave to another one of its pool, or asks the others to take; none when absent.
+    package let sent: [Sent]
     /// The ids of the tickets with a cancel pending, by whoever asked; none when absent.
     package let cancelRequests: [String]
     /// The ticket a waiter's re-election would pick now; nil with none, or from an older robosled.
@@ -38,7 +40,7 @@ package struct StatusDocument: Decodable, Sendable, Equatable {
         case formatUnderstood = "format_understood"
         case formatError = "format_error"
         case configError = "config_error"
-        case degraded, mem, watch, holds, tickets
+        case degraded, mem, watch, holds, tickets, sent
         case cancelRequests = "cancel_requests"
         case head
         case startRequests = "start_requests"
@@ -57,6 +59,27 @@ package struct StatusDocument: Decodable, Sendable, Equatable {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             (ticket, ageS) = (try c.decode(String.self, forKey: .ticket), try c.decodeSeconds(.ageS))
             unanswered = try c.decode(Bool.self, forKey: .unanswered)
+        }
+    }
+
+    package struct Sent: Decodable, Sendable, Equatable {
+        /// What `robosled cancel` takes; nil from a robosled that cannot cancel such a run.
+        package let id: RobosledID?
+        package let label: String
+        /// The machine it went to; while `asking`, all it asks, with ", " between them.
+        package let host: String
+        /// When it was sent, or began to ask.
+        package let sinceNS: Int64
+        /// It cannot run here, and no machine has taken it yet.
+        package let asking: Bool
+
+        enum CodingKeys: String, CodingKey { case id, label, host, sinceNS = "since_ns", asking }
+
+        package init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decodeIfPresent(String.self, forKey: .id).flatMap(RobosledID.init)
+            (label, host) = (try c.decode(String.self, forKey: .label), try c.decode(String.self, forKey: .host))
+            (sinceNS, asking) = (try c.decode(.sinceNS, in: Clamp.time), try c.flag(.asking))
         }
     }
 
@@ -244,6 +267,8 @@ package struct StatusDocument: Decodable, Sendable, Equatable {
         (configError, degraded) = (try c.decode(String.self, forKey: .configError), try c.decodeIfPresent(Degraded.self, forKey: .degraded))
         (mem, watch) = (try c.decodeIfPresent(Mem.self, forKey: .mem), try c.decode(Watch.self, forKey: .watch))
         (holds, tickets) = (try c.decode([Hold].self, forKey: .holds), try c.decode([Ticket].self, forKey: .tickets))
+        // An entry this app cannot read is left out: it must not take the jobs and the memory away.
+        sent = ((try? c.decodeIfPresent([Readable<Sent>].self, forKey: .sent)) ?? []).compactMap(\.value)
         cancelRequests = try c.decodeIfPresent([String].self, forKey: .cancelRequests) ?? []
         head = try c.decodeIfPresent(String.self, forKey: .head)
         startRequests = try c.decodeIfPresent([StartRequest].self, forKey: .startRequests) ?? []

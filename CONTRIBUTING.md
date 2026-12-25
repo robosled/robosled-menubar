@@ -107,7 +107,8 @@ The variants:
   control, bidirectional, zero-width and tag characters and a container hold, `untrusted`; six
   running and seven waiting jobs, `many`; forty waiting and six running jobs with every block open,
   capped at a 13-inch MacBook Air's visible height, 919 points, `crowded`; holds whose process the
-  app cannot read, `unchecked`; `chips`, every waiting reason's chip.
+  app cannot read, `unchecked`; a run on another machine beside a job here, `sent`, one that looks for a
+  machine, `sent-asking`, and two away with nothing here, one of them being cancelled, `sent-only`; `chips`, every waiting reason's chip.
 - **Over `status-v2-busy.json`:** `busy`, the running rows' badges, timers and a reserve set by
   hand; `reserve-states`, the reserve field open with a value moved into range, a reserve sent, one
   not taken yet, and a robosled too old to set one; `queue-v2`, each ticket's own reason and a row

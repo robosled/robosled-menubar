@@ -12,7 +12,7 @@ struct ListsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if live.running.isEmpty && live.waiting.isEmpty {
+            if live.running.isEmpty && live.away.isEmpty && live.asking.isEmpty && live.waiting.isEmpty {
                 Text("Nothing running").foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 12)
             }
             if let drag = store.drag, let row = live.waiting.first(where: { $0.id == drag.id }) {
@@ -27,12 +27,19 @@ struct ListsSection: View {
                     RunningRowView(row: row, store: store) { dismiss(); store.askToStop(row.hold, host: row.host) }
                 }
             }
-            if !live.waiting.isEmpty {
+            if !live.away.isEmpty {
                 if !live.running.isEmpty { Divider() }
-                SectionTitle(text: "Waiting", count: live.waiting.count)
+                SectionTitle(text: "On other machines", count: live.away.count)
+                sentRows(live.away)
+            }
+            if !live.waiting.isEmpty || !live.asking.isEmpty {
+                if !live.running.isEmpty || !live.away.isEmpty { Divider() }
+                SectionTitle(text: "Waiting", count: live.waiting.count + live.asking.count)
                 Rows(items: live.waiting, height: Self.waitingHeight) { i, row in
                     WaitingRowView(row: row, index: i, ids: live.waiting.map(\.id), store: store) { dismiss() }
                 }
+                if !live.waiting.isEmpty && !live.asking.isEmpty { Divider().padding(.leading, 14) }
+                sentRows(live.asking)
                 if let note = live.recordNote {
                     Text(note).font(.caption).foregroundStyle(.secondary)
                         .padding(.horizontal, 14).padding(.bottom, 8)
@@ -47,6 +54,12 @@ struct ListsSection: View {
         }
         // A drag let go outside any drop says nothing; the pointer back without a button pressed does.
         .onContinuousHover { _ in if store.drag != nil, NSEvent.pressedMouseButtons == 0 { store.drag = nil } }
+    }
+
+    private func sentRows(_ rows: [SentRow]) -> some View {
+        Rows(items: rows, height: Self.waitingHeight) { _, row in
+            SentRowView(row: row, now: { store.now }) { dismiss(); Task { await store.askToCancel(row.run) } }
+        }
     }
 }
 

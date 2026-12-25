@@ -94,10 +94,15 @@ struct ChipView: View {
     let text: String
     let tone: ReasonTone?
     let hover: String?
+    var symbol: String?
 
     var body: some View {
         let color = tone.map(toneColor) ?? .secondary
-        Text(text).font(.caption2).lineLimit(1)
+        HStack(spacing: 3) {
+            if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
+            Text(text).lineLimit(1)
+        }
+        .font(.caption2)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .foregroundStyle(color)
             .background(Capsule().fill(color.opacity(0.15)))
@@ -167,17 +172,20 @@ private struct ReserveEditor: View {
 
 /// The time since the attempt started, by the app's clock: every second under a minute, then
 /// every minute, only while it is on screen. As wide as "1h 05m", so the sparkline never shifts.
-private struct RunClock: View {
+struct RunClock: View {
     let startNS: Int64
+    /// Before and after the time; without any, VoiceOver says "running for".
+    var around = ("", "")
     let now: () -> Date
 
     var body: some View {
         let start = Date(nanoseconds: startNS)
         SwiftUI.TimelineView(.periodic(from: start, by: now().timeIntervalSince(start) < 60 ? 1 : 60)) { _ in
             let s = max(0, now().nanosecondsSince1970 - startNS) / 1_000_000_000
-            Text("1h 05m").hidden().overlay(alignment: .trailing) { Text(RunTimer.text(startNS: startNS, now: now())) }
+            Text(around.0 + "1h 05m" + around.1).hidden()
+                .overlay(alignment: .trailing) { Text(around.0 + RunTimer.text(startNS: startNS, now: now()) + around.1) }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("running for \(RunningRow.spoken(s))")
+                .accessibilityLabel("\(around.0.isEmpty ? "running for " : around.0)\(RunningRow.spoken(s))\(around.1)")
         }
         .font(.caption).monospacedDigit().foregroundStyle(.secondary)
     }

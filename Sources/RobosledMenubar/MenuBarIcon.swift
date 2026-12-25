@@ -26,9 +26,9 @@ enum MenuBarIcon {
     /// The full counts, never capped.
     static func words(_ state: IconState) -> String {
         switch state {
-        case .idle: "Robosled: nothing running"
+        case .idle: "Robosled: nothing running on this Mac"
         case .running(let n): "Robosled: \(n) running"
-        case .waiting(0, let m): "Robosled: nothing running, \(m) waiting"
+        case .waiting(0, let m): "Robosled: nothing running on this Mac, \(m) waiting"
         case .waiting(let n, let m): "Robosled: \(n) running, \(m) waiting"
         case .pressure: "Robosled: memory pressure"
         case .unavailable: "Robosled: unavailable"

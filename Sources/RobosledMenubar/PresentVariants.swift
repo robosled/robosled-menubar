@@ -100,6 +100,11 @@ extension Present {
         // visible height: 956 points less the 37-point menu bar beside the notch, the Dock hidden.
         .init(name: "crowded", change: { many(&$0, tickets: 40) }, docker: twelve, byJob: true, outside: true, dockerOpen: true, screenHeight: 919),
         .init(name: "unchecked", readable: false),
+        // One job here and one run on another machine; one that looks for a machine, behind a
+        // waiting job; two on other machines, one of them being cancelled, and nothing here.
+        .init(name: "sent", fixture: "v2-busy", change: { away(&$0, 0...0) }),
+        .init(name: "sent-asking", fixture: "v2-busy", change: { away(&$0, 2...2) }),
+        .init(name: "sent-only", fixture: "idle", change: { away(&$0, 0...1); edit(&$0, "watch") { $0["level"] = "" } }, seed: { s in s.document?.sent.last?.id.map { s.cancelling[$0] = s.now } }),
         // A container job and a plain one beside Docker's VM: the main bar's Docker part and the
         // block, closed, then open.
         .init(name: "docker", fixture: "v2-docker", docker: { _ in }),
@@ -228,6 +233,18 @@ extension Present {
     ]
 
     private static let exit3: @Sendable (Data) -> RunResult = { RunResult(exitCode: 3, stdout: $0) }
+
+    /// These of three runs sent to made-up machines, by the document's own clock, beside at most one job and one waiting.
+    private nonisolated static func away(_ raw: inout [String: Any], _ picked: ClosedRange<Int>) {
+        let newest = (raw["holds"] as! [[String: Any]]).map { ($0["start_ns"] as! NSNumber).int64Value }.max()
+        let at = newest ?? (raw["reconciled_ns"] as! NSNumber).int64Value
+        for key in ["holds", "tickets"] { raw[key] = Array((raw[key] as! [[String: Any]]).prefix(1)) }
+        let runs: [(String, String, Int64, Bool)] = [("web-app:test", "air", 190, false), ("api:build", "home-pc", 65, false), ("web-app:e2e", "air, home-pc", 12, true)]
+        raw["sent"] = picked.map { i in
+            let r = runs[i]
+            return ["id": "01794508102851040000-0000041020-00000\(i)", "label": r.0, "host": r.1, "since_ns": at - r.2 * 1_000_000_000].merging(r.3 ? ["asking": true] : [:]) { $1 } as [String: Any]
+        }
+    }
 
     /// Twelve containers in Docker's answer.
     private static let twelve: @Sendable (inout [String: Any]) -> Void = { raw in

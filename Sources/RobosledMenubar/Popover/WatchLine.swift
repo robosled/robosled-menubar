@@ -39,7 +39,7 @@ extension Store {
             (title, text) = ("Not protecting:", "nothing to stop — every job is marked do-not-stop or too old")
         } else {
             let words = [
-                "no robosled job is running": "No job runs now.",
+                "no robosled job is running": doc.sent.isEmpty ? "No job runs now." : "No job runs on this machine now.",
                 "no run has sampled the machine in the last 6 s": "No job has read memory in the last 6 s.",
                 "the last sample is a gap (the machine slept, or a reading is missing)": "The last reading is a gap: the Mac slept, or a reading is missing.",
             ]

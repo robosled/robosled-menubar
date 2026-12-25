@@ -16,6 +16,10 @@ struct PopoverModel {
     struct Live {
         let memory: MemoryModel
         let running: [RunningRow]
+        /// What this machine sent to others, under a heading of its own: "Running" and its quiet line are this machine's.
+        let away: [SentRow]
+        /// What looks for another machine, after the waiting ones: it has no place in this queue.
+        let asking: [SentRow]
         let waiting: [WaitingRow]
         /// Said under the waiting rows when the record looks off and their reasons are missing.
         let recordNote: String?
@@ -330,7 +334,8 @@ extension Store {
                 : "Last 24 h: \(r.runs) \(r.runs == 1 ? "run" : "runs") · median wait \(Formatting.duration(r.medianWaitS)) · longest \(Formatting.duration(r.longestWaitS))"
         }
         return PopoverModel.Live(
-            memory: memory(doc, remote), running: doc.holds.map { runningRow($0, watch: doc.watch, remote) }, waiting: rows,
+            memory: memory(doc, remote), running: doc.holds.map { runningRow($0, watch: doc.watch, remote) }, away: doc.sent.filter { !$0.asking }.map { sentRow($0, remote) },
+            asking: doc.sent.filter(\.asking).map { sentRow($0, remote) }, waiting: rows,
             recordNote: remote == nil && off && !rows.isEmpty ? "robosled's local record looks off, so no reasons or usual times are shown." : nil,
             strip: remote == nil ? strip(doc, recordOff: off) : RunStrip(startNS: 0, endNS: 1, nowNS: 0, rows: []), totals: totals,
             failure: (remote.map { $0.machine.note } ?? failure).flatMap { now < $0.until ? $0.text : nil },
@@ -421,6 +426,16 @@ extension Store {
             quiet: remote?.blocked ?? Words.quietLine(container: h.container == true, processChecked: !unchecked.contains(h.name)),
             queued: "first queued \(RunTimer.text(startNS: h.arrivalNS, now: now)) ago",
             menu: remote?.blocked != nil ? [] : menu(h, reserve, stoppable: stoppable), host: remote?.host)
+    }
+
+    /// Another machine's own sent runs are shown there without Cancel.
+    private func sentRow(_ s: StatusDocument.Sent, _ remote: Remote?) -> SentRow {
+        let split = LabelSplit(s.label)
+        let requested = s.id.flatMap { cancelling[$0] } != nil
+        return SentRow(
+            run: s, command: SafeText.display(split.command), repo: split.repo.map(SafeText.display), label: SafeText.display(s.label),
+            color: color(s.label, page: remote != nil), place: (s.asking ? "looking for a machine: " : "") + SafeText.display(s.host), state: requested ? "Cancel requested" : nil,
+            menu: s.id == nil || requested || remote != nil ? [] : [s.asking ? .cancel : .cancelRun])
     }
 
     /// The reserve's items where the hold may be trimmed (`ReserveField` says which), the marks,
