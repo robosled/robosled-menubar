@@ -109,6 +109,15 @@ struct MemoryModel {
     /// This Mac's bar: its outside part opens what outside is made of.
     var outsideList = true
 
+    /// The block a bar part or legend item of this kind opens; outside's only with its list.
+    func block(_ kind: Kind?) -> Disclosures.Block? {
+        switch kind {
+        case .outside?, .zone(docker: false, _)?, .compressed?: outsideList ? .outside : nil
+        case .docker?, .zone(docker: true, _)?: .docker
+        default: nil
+        }
+    }
+
     /// The bar's parts as fractions of the machine, each in its kind; a hold's in its label's colour.
     /// With `outside`'s scan, the outside part in its zones (`OutsideList.zones`), and with `docker`
     /// the Docker part in its containers' (`DockerModel.zones`), each followed by its plain rest.
@@ -396,12 +405,11 @@ extension Store {
         let peak = tracks.peak(h.name)
         let top = Double(max(1, peak ?? 0))
         let split = LabelSplit(h.label)
-        var reserve = ReserveField(h)
+        let reserve = ReserveField(h, blocked: remote?.blocked != nil)
         let acting = remote?.machine.acting.flatMap { $0.action.ids.first?.description == h.id ? $0.words : nil }
         let pending = remote != nil ? acting.map { ($0, true) } : reserves[h.name].map { ask in
             ask.phase == .notTaken ? (ReserveField.pending(ask.mib) + " " + ReserveField.notTakenYet, false) : (ReserveField.pending(ask.mib), true)
         }
-        if remote?.blocked != nil { reserve.offered = false }
         let stoppable = remote.map { $0.blocked == nil } ?? (h.stoppable == true && !unchecked.contains(h.name))
         return RunningRow(
             hold: h, command: SafeText.display(split.command), repo: split.repo.map(SafeText.display), label: SafeText.display(h.label),

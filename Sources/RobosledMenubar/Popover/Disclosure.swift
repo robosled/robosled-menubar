@@ -27,6 +27,9 @@ struct Disclosures: Equatable {
         return self[block].isOpen
     }
 
+    /// For a fixture, however often its view appears.
+    mutating func open(_ block: Block) { if !self[block].isOpen { toggle(block) } }
+
     mutating func popoverClosed() { self = Disclosures() }
 
     /// Read out with the line, the bar's part and the legend item.

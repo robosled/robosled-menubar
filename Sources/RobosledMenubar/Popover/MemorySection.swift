@@ -21,15 +21,6 @@ struct MemorySection: View {
     @Environment(\.pressesLegend) private var pressesLegend
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The block a bar part or legend item of this kind opens; outside's on this Mac only.
-    private func block(_ kind: MemoryModel.Kind?) -> Disclosures.Block? {
-        switch kind {
-        case .outside? where model.outsideList, .zone(docker: false, _)? where model.outsideList, .compressed? where model.outsideList: .outside
-        case .docker?, .zone(docker: true, _)?: .docker
-        default: nil
-        }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let unread = model.unread {
@@ -57,7 +48,7 @@ struct MemorySection: View {
                                     let kind = Self.index(at: p.x / max(1, g.size.width), segments).map { segments[$0].kind }
                                     switch kind {
                                     case .used?, .reserved?, .hold?, .holdReserved?: toggleByJob()
-                                    default: if let b = block(kind) { barClicked(b) }
+                                    default: if let b = model.block(kind) { barClicked(b) }
                                     }
                                 }
                         }
@@ -86,7 +77,7 @@ struct MemorySection: View {
                             Button { toggleByJob() } label: { swatch }
                                 .buttonStyle(.plain)
                                 .accessibilityHint(byJob ? "Hides each job's part" : "Shows each job's part")
-                        } else if let b = block(item.kind) {
+                        } else if let b = model.block(item.kind) {
                             Button { barClicked(b) } label: { swatch }
                                 .buttonStyle(.plain)
                                 .accessibilityValue(disclosures[b].state)

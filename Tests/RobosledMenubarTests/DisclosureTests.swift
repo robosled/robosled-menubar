@@ -26,6 +26,24 @@ import Testing
         #expect(d == Disclosures())
     }
 
+    // Mutation: open by a toggle; the second closes it, red.
+    @Test func aFixtureOpensABlockHoweverOftenItAppears() {
+        var d = Disclosures()
+        for _ in 1...2 { d.open(.outside) }
+        #expect(d[.outside].isOpen && !d[.docker].isOpen)
+    }
+
+    // What a click on the bar or the legend opens. Mutation: Docker's zones open outside; red.
+    // Mutation: outside's open its block without a list to show; red. Mutation: compressed memory opens none; red.
+    @Test func whichBlockAPartOpens() {
+        let outside: [MemoryModel.Kind] = [.outside, .zone(docker: false, index: 0), .compressed], docker: [MemoryModel.Kind] = [.docker, .zone(docker: true, index: 0)]
+        let none: [MemoryModel.Kind?] = [nil, .used, .reserved(short: false), .room, .reserve, .hold(color: 0), .holdReserved(color: 0)]
+        for list in [true, false] {
+            let m = MemoryModel(outsideList: list)
+            #expect(outside.allSatisfy { m.block($0) == (list ? .outside : nil) } && docker.allSatisfy { m.block($0) == .docker } && none.allSatisfy { m.block($0) == nil })
+        }
+    }
+
     // Mutation: animate under Reduce Motion; red. Mutation: never animate; red.
     @Test func reduceMotionOpensAtOnce() {
         #expect(Disclosures.animation(reduceMotion: true) == nil && Disclosures.animation(reduceMotion: false) != nil)
@@ -56,6 +74,8 @@ import Testing
         #expect(Palette.jobColors.count == 4 && Set(Palette.jobColors).count == 4)
         #expect(Palette.zoneColors.count == 5 && Set(Palette.zoneColors).count == 5 && Palette.zoneColors[Palette.otherIndex] == .gray)
         #expect(Palette.zoneColors.count == Zone.named + 1 && !(Palette.zoneColors + Palette.jobColors).contains(.orange))
+        // Each zone of either block has the colour of its place. Mutation: one colour for every zone, or for Docker's; red.
+        for docker in [false, true] { #expect(Palette.zoneColors.indices.map { Palette.fill(.zone(docker: docker, index: $0)) } == Palette.zoneColors) }
         // Closed, outside and Docker are two greys well apart, and apart from the reserve's and from
         // the grey of an open block's rest. Mutation: outside in Other's grey; red. Mutation: the
         // greys of 0.3.0's successor, systemGray and slate; red. Mutation: robosled's reserved part
@@ -185,14 +205,14 @@ import Testing
 @Suite struct WindowBackgroundTests {
     // In 0.2.1 the bar's label had a `.regularMaterial` background, and while it showed, the menu
     // bar extra's whole window turned see-through. No view of the app draws on a material.
-    // Mutation: put back `.background(.regularMaterial, …)` on the label; red.
+    // Mutation: put back `.background(.regularMaterial, …)` on the label, or `.background(.bar, …)`; red.
     @Test func noViewDrawsOnAMaterial() throws {
         let sources = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appending(path: "Sources/RobosledMenubar")
         let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL }
             .filter { $0.pathExtension == "swift" })
         #expect(files.count > 10)
-        let materials = ["ultraThinMaterial", "thinMaterial", "regularMaterial", "thickMaterial", "ultraThickMaterial", "barMaterial", "Material."]
+        let materials = ["ultraThinMaterial", "thinMaterial", "regularMaterial", "thickMaterial", "ultraThickMaterial", "Material.", "(.bar)", "(.bar,", "glassEffect", "NSVisualEffectView"]
         for file in files {
             let text = try String(contentsOf: file, encoding: .utf8)
             for m in materials { #expect(!text.contains(m), "\(file.lastPathComponent) uses \(m)") }

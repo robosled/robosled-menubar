@@ -12,20 +12,21 @@ package struct ReserveField: Sendable, Equatable {
     package let floorMiB: Int64
     /// Exactly the need asked; the last step up lands on it.
     package let upperMiB: Int64
-    /// Not container work, reserving something, a body that parsed, and room above the floor.
-    package var offered: Bool
+    /// Not container work, reserving something, a body that parsed, and room above the floor; never
+    /// while `blocked`, as another machine's actions can be.
+    package let offered: Bool
     /// "check uses all it asked for", where that alone keeps the field from being offered.
     package let usesAll: String?
     private let command: String
 
-    package init(_ h: StatusDocument.Hold) {
+    package init(_ h: StatusDocument.Hold, blocked: Bool = false) {
         let step = Self.stepMiB
         floorMiB = max(step, (h.footprintMiB + step - 1) / step * step)
         upperMiB = h.askedMiB
         command = LabelSplit.named(h.label)
         let eligible = h.container != true && h.needMiB > 0 && !h.label.isEmpty
-        offered = eligible && floorMiB < upperMiB
-        usesAll = eligible && !offered ? "\(command) uses all it asked for" : nil
+        offered = eligible && floorMiB < upperMiB && !blocked
+        usesAll = eligible && floorMiB >= upperMiB ? "\(command) uses all it asked for" : nil
     }
 
     /// A typed value brought into the range, and the reason under the field when it was moved.
