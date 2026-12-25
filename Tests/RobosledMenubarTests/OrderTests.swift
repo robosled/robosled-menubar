@@ -159,8 +159,9 @@ private final class FakePool: Sendable {
 /// One at a time: each sends the app its events.
 @MainActor @Suite(.serialized, .timeLimit(.minutes(1))) struct OrderGestureTests {
     // † Esc, a machine's page, the popover closed, the app left, or shuntman gone while a row is
-    // held: the drag is over, the rest of its press does nothing, and the next one moves the row it takes. Mutation: no monitor; red. Mutation: keep the drag with the page, the popover, the
-    // app or the row gone; red. Mutation: lift again in one press; red. Mutation: no store at the release; red.
+    // held: the drag is over, the rest of its press does nothing, and the next one moves the row it
+    // takes. Mutation: no monitor; red. Mutation: keep the drag with the page, the popover, the app or
+    // the row gone; red. Mutation: lift again in one press; red. Mutation: no store at the release; red.
     @Test(arguments: ["Esc", "page", "popover", "app", "shuntman"]) func aDragEndsWithWhatItIsSeenIn(way: String) async {
         let fake = FakePool(), store = await fake.store(), hand = Hand(store), orders = { fake.calls.withLock { $0.filter { $0[0] == "order" } } }
         await hand.drawn()
@@ -186,6 +187,14 @@ private final class FakePool: Sendable {
         hand.send((.leftMouseDown, 1), (.leftMouseDragged, 1.5), (.leftMouseDragged, 2), (.leftMouseUp, 2))
         await waitFor("the order stored") { !store.poolReader.storing }
         #expect(store.machineDrag == nil && orders() == [["order", "PC", "PRO", "AIR"]])
+    }
+
+    // Mutation: take a Control-click; the machine opens in place of its menu, red. Mutation: take the other button; red.
+    @Test func theMenuIsTheRows() {
+        let takes = { (type: NSEvent.EventType, flags: NSEvent.ModifierFlags) in
+            Grab.Hold.takes(.mouseEvent(with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        #expect(takes(.leftMouseDown, []) && !takes(.leftMouseDown, .control) && !takes(.rightMouseDown, []) && !takes(.mouseMoved, []))
     }
 
     // † The app is busy while a row is let go where it was and another is dragged: the second drag is

@@ -170,8 +170,9 @@ struct Grab: NSViewRepresentable {
         private var pressed = CGPoint.zero, lifted = false
         override var isFlipped: Bool { true }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        /// The pointer's look, the menu and the wheel are the row's.
-        override func hitTest(_ point: NSPoint) -> NSView? { [nil, .leftMouseDown].contains(NSApp.currentEvent?.type) ? super.hitTest(point) : nil }
+        /// The pointer's look, the menu, by a Control-click too, and the wheel are the row's.
+        static func takes(_ e: NSEvent?) -> Bool { e.map { $0.type == .leftMouseDown && !$0.modifierFlags.contains(.control) } ?? true }
+        override func hitTest(_ point: NSPoint) -> NSView? { Self.takes(NSApp.currentEvent) ? super.hitTest(point) : nil }
         private func at(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
 
         override func mouseDown(with e: NSEvent) {
