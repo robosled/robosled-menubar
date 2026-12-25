@@ -37,6 +37,19 @@ import Testing
         #expect(doc.mem?.roomMiB != nil && doc.mem?.headroomMiB != nil && doc.mem?.reserveMiB != nil)
     }
 
+    // As robosled 1.0 writes one, one that asks, and one that can be cancelled; none without the key.
+    // Mutation: ask for `id` or `asking` of every one; red. Mutation: take any text as an id; red.
+    @Test func sentRunsOfEachRobosled() throws {
+        #expect(try StatusDocument.decode(Fixture.data("status-queue.json") { $0["sent"] = nil }).sent.isEmpty)
+        let id = "01794508102851040000-0000092760-000004"
+        let base: [String: Any] = ["label": "api:test", "host": "air", "since_ns": 5]
+        let sent = try StatusDocument.decode(Fixture.data("status-queue.json") { doc in
+            doc["sent"] = [base, base.merging(["asking": true, "host": "air, home-pc"]) { $1 }, base.merging(["id": id]) { $1 }, base.merging(["id": "--label"]) { $1 }]
+        }).sent
+        #expect(sent.map(\.asking) == [false, true, false, false] && sent.map(\.host) == ["air", "air, home-pc", "air", "air"])
+        #expect(sent.map { $0.id?.description } == [nil, nil, id, nil] && sent[0].label == "api:test" && sent[0].sinceNS == 5)
+    }
+
     // Mutation: make Hold.leftS non-optional; this goes red.
     @Test func aDocumentOfRobosled070Decodes() throws {
         let doc = try StatusDocument.decode(Fixture.data("status-0.7.0.json"))

@@ -12,14 +12,14 @@ struct ListsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if live.running.isEmpty && live.waiting.isEmpty {
+            if live.running.isEmpty && live.sent.isEmpty && live.waiting.isEmpty {
                 Text("Nothing running").foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 12)
             }
             if let drag = store.drag, let row = live.waiting.first(where: { $0.id == drag.id }) {
                 StartZone(row: row, store: store) { dismiss() }
             }
-            if !live.running.isEmpty {
-                SectionTitle(text: "Running", count: live.running.count)
+            if !live.running.isEmpty || !live.sent.isEmpty {
+                SectionTitle(text: "Running", count: live.running.count + live.sent.count)
                 if let quiet = live.quietLine {
                     Text(quiet).font(.caption).foregroundStyle(toneColor(.mint)).padding(.horizontal, 14).padding(.bottom, 2)
                 }
@@ -27,8 +27,14 @@ struct ListsSection: View {
                     RunningRowView(row: row, store: store) { dismiss(); store.askToStop(row.hold, host: row.host) }
                 }
             }
+            if !live.sent.isEmpty {
+                if !live.running.isEmpty { Divider().padding(.leading, 14) }
+                Rows(items: live.sent, height: Self.waitingHeight) { _, row in
+                    SentRowView(row: row, now: { store.now }) { dismiss(); Task { await store.askToCancel(row.run) } }
+                }
+            }
             if !live.waiting.isEmpty {
-                if !live.running.isEmpty { Divider() }
+                if !live.running.isEmpty || !live.sent.isEmpty { Divider() }
                 SectionTitle(text: "Waiting", count: live.waiting.count)
                 Rows(items: live.waiting, height: Self.waitingHeight) { i, row in
                     WaitingRowView(row: row, index: i, ids: live.waiting.map(\.id), store: store) { dismiss() }

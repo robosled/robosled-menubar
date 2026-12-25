@@ -31,7 +31,7 @@ struct Move {
 /// What a row's context menu and its accessibility actions offer.
 enum RowItem: Hashable {
     case setReserve, backToAsked, followUse, quiet(Bool), noStop(Bool), stop
-    case moveFront, moveUp, moveDown, moveBack, startNow, cancel
+    case moveFront, moveUp, moveDown, moveBack, startNow, cancel, cancelRun
 
     var title: String {
         switch self {
@@ -47,6 +47,7 @@ enum RowItem: Hashable {
         case .moveBack: "Move to back"
         case .startNow: "Start now…"
         case .cancel: "Cancel request"
+        case .cancelRun: "Cancel run"
         }
     }
 
@@ -133,6 +134,14 @@ extension Store {
         await act(.start(id)) { if $0 != .done { starting.remove(t.id) } }
     }
 
+    /// Asks, then `robosled cancel <id>` for a run sent to another machine or asking them. The row
+    /// reads "Cancel requested" until the run has ended there and here.
+    func askToCancel(_ run: StatusDocument.Sent) async {
+        guard let id = run.id, ask(AlertText.cancel(run, now: now)) else { return }
+        cancelling.insert(id)
+        await act(.cancel(id)) { if $0 != .done { cancelling.remove(id) } }
+    }
+
     /// What a reading settles: a reserve it shows, or whose hold ended, is no longer pending; one
     /// sent and still not shown was not taken yet. A move sent is settled; a start, once its
     /// ticket left or its request goes unanswered.
@@ -147,6 +156,7 @@ extension Store {
         starting = starting.filter { id in
             doc.tickets.contains { $0.id == id && $0.live } && !doc.startRequests.contains { $0.ticket == id && $0.unanswered }
         }
+        cancelling.formIntersection(doc.sent.compactMap(\.id))
         for (name, ask) in reserves {
             let hold = doc.holds.first { $0.name == name }
             if hold == nil || hold?.targetMiB == ask.mib {

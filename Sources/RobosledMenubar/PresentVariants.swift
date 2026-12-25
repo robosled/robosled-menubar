@@ -100,6 +100,9 @@ extension Present {
         // visible height: 956 points less the 37-point menu bar beside the notch, the Dock hidden.
         .init(name: "crowded", change: { many(&$0, tickets: 40) }, docker: twelve, byJob: true, outside: true, dockerOpen: true, screenHeight: 919),
         .init(name: "unchecked", readable: false),
+        // Runs away from this Mac: one on air, one whose cancel is asked, one asking; then alone.
+        .init(name: "sent", fixture: "v2-busy", change: { away(&$0) }, seed: { s in s.cancelling = Set(s.document?.sent.dropFirst().prefix(1).compactMap(\.id) ?? []) }),
+        .init(name: "sent-only", fixture: "idle", change: { away(&$0, 1) }),
         // A container job and a plain one beside Docker's VM: the main bar's Docker part and the
         // block, closed, then open.
         .init(name: "docker", fixture: "v2-docker", docker: { _ in }),
@@ -227,6 +230,16 @@ extension Present {
     ]
 
     private static let exit3: @Sendable (Data) -> RunResult = { RunResult(exitCode: 3, stdout: $0) }
+
+    /// The first `n` of three runs sent to made-up machines, by the document's own clock.
+    private nonisolated static func away(_ raw: inout [String: Any], _ n: Int = 3) {
+        let newest = (raw["holds"] as! [[String: Any]]).map { ($0["start_ns"] as! NSNumber).int64Value }.max()
+        let at = newest ?? (raw["reconciled_ns"] as! NSNumber).int64Value
+        let runs: [(String, String, Int64, Bool)] = [("web-app:test", "air", 190, false), ("api:build", "home-pc", 65, false), ("web-app:e2e", "air, home-pc", 12, true)]
+        raw["sent"] = runs.prefix(n).enumerated().map { i, r in
+            ["id": "01794508102851040000-0000041020-00000\(i)", "label": r.0, "host": r.1, "since_ns": at - r.2 * 1_000_000_000].merging(r.3 ? ["asking": true] : [:]) { $1 } as [String: Any]
+        }
+    }
 
     /// Twelve containers in Docker's answer.
     private static let twelve: @Sendable (inout [String: Any]) -> Void = { raw in

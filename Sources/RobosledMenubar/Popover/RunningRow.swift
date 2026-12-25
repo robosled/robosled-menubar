@@ -167,8 +167,10 @@ private struct ReserveEditor: View {
 
 /// The time since the attempt started, by the app's clock: every second under a minute, then
 /// every minute, only while it is on screen. As wide as "1h 05m", so the sparkline never shifts.
-private struct RunClock: View {
+struct RunClock: View {
     let startNS: Int64
+    /// Before the time, for VoiceOver.
+    var spoken = "running for"
     let now: () -> Date
 
     var body: some View {
@@ -177,7 +179,7 @@ private struct RunClock: View {
             let s = max(0, now().nanosecondsSince1970 - startNS) / 1_000_000_000
             Text("1h 05m").hidden().overlay(alignment: .trailing) { Text(RunTimer.text(startNS: startNS, now: now())) }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("running for \(RunningRow.spoken(s))")
+                .accessibilityLabel("\(spoken) \(RunningRow.spoken(s))")
         }
         .font(.caption).monospacedDigit().foregroundStyle(.secondary)
     }
