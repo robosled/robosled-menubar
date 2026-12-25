@@ -124,7 +124,8 @@ extension Store {
     }
 
     /// A label's colour, by the order the app first saw it.
-    func color(_ label: String) -> Int { labelColors[label] ?? 0 }
+    /// `page`: on the shown machine's page.
+    func color(_ label: String, page: Bool = false) -> Int { (page ? pageColors ?? labelColors : labelColors)[label] ?? 0 }
 
     // MARK: rows
 

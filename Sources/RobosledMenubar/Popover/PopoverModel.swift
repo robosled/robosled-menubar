@@ -351,7 +351,7 @@ extension Store {
             return m
         }
         let short = bar.shortfallMiB != nil
-        let colors = doc.holds.map { color($0.label) }
+        let colors = doc.holds.map { color($0.label, page: remote != nil) }
         let (outside, docker) = remote != nil ? (remoteList, nil) : (self.outside, DockerModel(dockerShown))
         let segments = { MemoryModel.segments($0, machineMiB: machine, short: short, colors: colors, outside: outside, docker: docker) }
         (m.segments, m.byJob) = (segments(bar.segments), segments(bar.byJob))
@@ -413,7 +413,7 @@ extension Store {
         let stoppable = remote.map { $0.blocked == nil } ?? (h.stoppable == true && !unchecked.contains(h.name))
         return RunningRow(
             hold: h, command: SafeText.display(split.command), repo: split.repo.map(SafeText.display), label: SafeText.display(h.label),
-            color: color(h.label), progress: typical > 0 ? min(1, h.heldForS / Double(typical)) : nil,
+            color: color(h.label, page: remote != nil), progress: typical > 0 ? min(1, h.heldForS / Double(typical)) : nil,
             badges: Badges(h, watch: watch), figures: Figures(h, peakMiB: peak), reserve: reserve, pending: pending,
             spark: points.count >= 2 ? points.map { Double($0.footprintMiB) / top } : [],
             peakIndex: points.count >= 2 ? points.lastIndex { $0.footprintMiB == peak } : nil,
@@ -460,7 +460,7 @@ extension Store {
         let moves: [RowItem] = !open ? [] : (i > 0 ? [.moveFront, .moveUp] : []) + (i < all.count - 1 ? [.moveDown, .moveBack] : []) + [.startNow]
         return WaitingRow(
             ticket: t, position: i + 1, command: SafeText.display(split.command), repo: split.repo.map(SafeText.display),
-            label: SafeText.display(t.label), color: color(t.label), chip: chip, marks: marks,
+            label: SafeText.display(t.label), color: color(t.label, page: remote != nil), chip: chip, marks: marks,
             waited: "waited \(Formatting.duration(t.waitedS))", trailing: trailing,
             state: acting ?? (requested ? "Cancel requested" : remote != nil ? nil : moving?.id == t.id ? "Moving…" : starting.contains(t.id) ? "Starting…" : nil),
             note: unanswered ? "\(SafeText.display(split.command))'s run does not answer: it is stopped, stalled, or an older robosled"
