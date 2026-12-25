@@ -45,7 +45,7 @@ final class HostReader {
     private(set) var tick = 0
 
     /// Each host's name in the CI pool as last read, kept with the settings: asleep it cannot say.
-    private(set) var names: [String: String] { didSet { feed.defaults?.set(names, forKey: "machineNames") } }
+    var names: [String: String] { didSet { feed.defaults?.set(names, forKey: "machineNames") } }
 
     init(feed: Feed) { (self.feed, names) = (feed, feed.defaults?.dictionary(forKey: "machineNames") as? [String: String] ?? [:]) }
 

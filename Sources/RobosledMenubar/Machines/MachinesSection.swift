@@ -68,7 +68,7 @@ struct MachinesSection: View {
                     if let pool, awake.count > 1 { ordered(row, i, awake.compactMap(\.name), pool) } else { MiniatureView(row: row, open: open) }
                 }
                 if !awake.isEmpty && !rest.isEmpty { Divider().padding(.horizontal, 14).padding(.vertical, 3) }
-                ForEach(rest) { MiniatureView(row: $0, open: open).opacity($0.asleep == nil ? 1 : 0.5) }
+                ForEach(rest) { MiniatureView(row: $0, open: open).opacity($0.asleep == nil ? 1 : 0.7) }
                 Group {
                     if let failure = store.poolReader.failure { Label(failure, systemImage: "exclamationmark.triangle") }
                     if pool != nil { Text("New CI jobs go to the first machine that is awake and has room. Jobs tied to macOS or arm64, and runs started by hand, stay where they are.") }
