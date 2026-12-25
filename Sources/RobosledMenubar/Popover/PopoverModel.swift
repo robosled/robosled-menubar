@@ -113,6 +113,15 @@ struct MemoryModel {
     /// This Mac's bar: its outside part opens what outside is made of.
     var outsideList = true
 
+    /// The block a bar part or legend item of this kind opens; outside's only with its list.
+    func block(_ kind: Kind?) -> Disclosures.Block? {
+        switch kind {
+        case .outside?, .zone(docker: false, _)?, .compressed?: outsideList ? .outside : nil
+        case .docker?, .zone(docker: true, _)?: .docker
+        default: nil
+        }
+    }
+
     /// The bar's parts as fractions of the machine, each in its kind; a hold's in its label's colour.
     /// With `outside`'s scan, the outside part in its zones (`OutsideList.zones`), and with `docker`
     /// the Docker part in its containers' (`DockerModel.zones`), each followed by its plain rest.
@@ -347,7 +356,7 @@ extension Store {
             return m
         }
         let short = bar.shortfallMiB != nil
-        let colors = doc.holds.map { color($0.label) }
+        let colors = doc.holds.map { color($0.label, page: remote != nil) }
         let (outside, docker) = remote != nil ? (remoteList, nil) : (self.outside, DockerModel(dockerShown))
         let segments = { MemoryModel.segments($0, machineMiB: machine, short: short, colors: colors, outside: outside, docker: docker) }
         (m.segments, m.byJob) = (segments(bar.segments), segments(bar.byJob))
@@ -401,16 +410,15 @@ extension Store {
         let peak = tracks.peak(h.name)
         let top = Double(max(1, peak ?? 0))
         let split = LabelSplit(h.label)
-        var reserve = ReserveField(h)
+        let reserve = ReserveField(h, blocked: remote?.blocked != nil)
         let acting = remote?.machine.acting.flatMap { $0.action.ids.first?.description == h.id ? $0.words : nil }
         let pending = remote != nil ? acting.map { ($0, true) } : reserves[h.name].map { ask in
             ask.phase == .notTaken ? (ReserveField.pending(ask.mib) + " " + ReserveField.notTakenYet, false) : (ReserveField.pending(ask.mib), true)
         }
-        if remote?.blocked != nil { reserve.offered = false }
         let stoppable = remote.map { $0.blocked == nil } ?? (h.stoppable == true && !unchecked.contains(h.name))
         return RunningRow(
             hold: h, command: SafeText.display(split.command), repo: split.repo.map(SafeText.display), label: SafeText.display(h.label),
-            color: color(h.label), progress: typical > 0 ? min(1, h.heldForS / Double(typical)) : nil,
+            color: color(h.label, page: remote != nil), progress: typical > 0 ? min(1, h.heldForS / Double(typical)) : nil,
             badges: Badges(h, watch: watch), figures: Figures(h, peakMiB: peak), reserve: reserve, pending: pending,
             spark: points.count >= 2 ? points.map { Double($0.footprintMiB) / top } : [],
             peakIndex: points.count >= 2 ? points.lastIndex { $0.footprintMiB == peak } : nil,
@@ -467,7 +475,7 @@ extension Store {
         let moves: [RowItem] = !open ? [] : (i > 0 ? [.moveFront, .moveUp] : []) + (i < all.count - 1 ? [.moveDown, .moveBack] : []) + [.startNow]
         return WaitingRow(
             ticket: t, position: i + 1, command: SafeText.display(split.command), repo: split.repo.map(SafeText.display),
-            label: SafeText.display(t.label), color: color(t.label), chip: chip, marks: marks,
+            label: SafeText.display(t.label), color: color(t.label, page: remote != nil), chip: chip, marks: marks,
             waited: "waited \(Formatting.duration(t.waitedS))", trailing: trailing,
             state: acting ?? (requested ? "Cancel requested" : remote != nil ? nil : moving?.id == t.id ? "Moving…" : starting.contains(t.id) ? "Starting…" : nil),
             note: unanswered ? "\(SafeText.display(split.command))'s run does not answer: it is stopped, stalled, or an older robosled"

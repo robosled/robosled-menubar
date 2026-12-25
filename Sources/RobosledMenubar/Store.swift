@@ -68,7 +68,16 @@ final class Store {
         }
     }
     /// The machine whose detail the popover shows; nil for this Mac.
-    var shownHost: String? { didSet { hostReader.shown = shownHost } }
+    var shownHost: String? {
+        didSet {
+            hostReader.shown = shownHost
+            pageColors = nil
+            colorPage()
+        }
+    }
+    /// The colours on that machine's page while it is shown: this Mac's, and around them those of the
+    /// jobs only that machine has. This Mac's own never move for them.
+    private(set) var pageColors: LabelColors?
     /// Asks before an action: a standard alert; a test answers instead.
     @ObservationIgnored var ask: @MainActor (AlertText.Alert) -> Bool = Confirm.ask
     @ObservationIgnored var tell: @MainActor (String) -> Void = Confirm.tell
@@ -105,6 +114,15 @@ final class Store {
         hostReader = HostReader(feed: feed)
         poolReader = PoolReader(feed: feed)
         hostReader.set(hosts: hostNames)
+        hostReader.landed = { [weak self] in if $0 == self?.shownHost { self?.colorPage() } }
+    }
+
+    private func colorPage() {
+        guard let shownHost, let doc = document(on: shownHost) else { return }
+        let labels = doc.holds.map(\.label) + doc.tickets.map(\.label)
+        var colors = pageColors ?? labelColors
+        colors.see(labels, live: Set(labels), palette: Palette.jobColors.count, at: now)
+        pageColors = colors
     }
 
     /// The chosen state directory, as `robosled` reads it from the environment.

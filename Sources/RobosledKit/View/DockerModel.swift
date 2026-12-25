@@ -36,6 +36,8 @@ package struct DockerModel: Equatable, Sendable {
     package var shuntman: String?
     /// Each container's usage, and theirs together, for the bar's zones.
     private var sizes: [Zone] = [], sizesMiB: Int64 = 0
+    /// The VM's footprint, which the bar's part may be cut from.
+    private var footprintMiB: Int64?
 
     /// The main bar's Docker part (`vmMiB`) in its largest containers, `Zone.named` at most,
     /// largest first, as the rows; the rest is the VM itself and the other containers. None when
@@ -45,12 +47,15 @@ package struct DockerModel: Equatable, Sendable {
     }
 
     /// What the pointer reads on that plain rest: "the VM itself: about 9.7 GiB", and past the
-    /// named containers "8 more containers: about 2.4 GiB".
+    /// named containers "8 more containers: about 2.4 GiB". The block's own figures, so where the
+    /// part is cut to the memory in use, it says that.
     package func rest(vmMiB: Int64) -> String {
         let more = sizes.filter { $0.mib > 0 }.count - Zone.named
-        let vm = "the VM itself: about \(Formatting.gib(vmMiB - sizesMiB))"
-        guard more > 0, let z = zones(vmMiB: vmMiB) else { return vm }
-        return vm + ", \(Self.count(more, "more container")): about \(Formatting.gib(z.restMiB - (vmMiB - sizesMiB)))"
+        let whole = max(vmMiB, footprintMiB ?? 0)
+        let others = more > 0 ? sizesMiB - Zone.largest(sizes).reduce(0) { $0 + $1.mib } : 0
+        return "the VM itself: about \(Formatting.gib(whole - sizesMiB))"
+            + (more > 0 ? ", \(Self.count(more, "more container")): about \(Formatting.gib(others))" : "")
+            + (whole > vmMiB ? "\ndrawn cut to fit the bar" : "")
     }
 
     private static func count(_ n: Int, _ what: String) -> String { "\(n) \(what)" + (n == 1 ? "" : "s") }
@@ -81,6 +86,7 @@ package struct DockerModel: Equatable, Sendable {
             let g = Formatting.gib
             let footprint = s.vm.identified ? s.vm.footprintMiB : nil
             let containers = s.containers.reduce(0) { $0 + $1.usageMiB }
+            footprintMiB = footprint
             (sizes, sizesMiB) = (s.containers.map { Zone(name: SafeText.display($0.name), mib: $0.usageMiB) }, containers)
             switch (footprint, s.vm.memMiB) {
             case (let f?, let mem?):
@@ -104,7 +110,7 @@ package struct DockerModel: Equatable, Sendable {
                     usage: "\(Formatting.size($0.usageMiB)) of \(Formatting.size($0.limitMiB))")
             }
             let ci = s.containers.filter(\.isCI)
-            if !ci.isEmpty { shuntman = "shuntman: \(g(ci.reduce(0) { $0 + $1.usageMiB })) in \(Self.count(ci.count, "container"))" }
+            if !ci.isEmpty { shuntman = "shuntman: \(Formatting.size(ci.reduce(0) { $0 + $1.usageMiB })) in \(Self.count(ci.count, "container"))" }
             if rows.isEmpty { note = "No containers running" }
         }
     }

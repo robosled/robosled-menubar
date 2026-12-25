@@ -480,9 +480,19 @@ private final class UpdateRig: Sendable {
                                               "The menu bar was not updated: press Update for it."])
         #expect(updater.said.map(\.command) == ["brew upgrade --formula robosled/tap/robosled", nil])
         #expect(updater.progress == nil && rig.calls.filter { $0.hasPrefix("upgrade") }.count == 1)
+        // Update again does not help: its answer comes with the command, until an update goes through.
+        // Mutation: forget the stop at the next Update; no command, red. Mutation: never forget it;
+        // the command stays after the update, red.
         try FileManager.default.removeItem(at: hangs)
+        let exit = rig.dir.appending(path: "bin/upgrade-exit")
+        try "1".write(to: exit, atomically: true, encoding: .utf8)
         await updater.update()
-        #expect(updater.said.first?.text == "Updated robosled to 2.0.0.")
+        #expect(updater.said.prefix(2).map(\.text) == ["brew upgrade robosled failed (exit 1): upgrade failed here",
+                                                       "The update stopped before may be half done. If Update does not help, run in Terminal:"])
+        #expect(updater.said.map(\.command) == [nil, "brew upgrade --formula robosled/tap/robosled", nil])
+        try "0".write(to: exit, atomically: true, encoding: .utf8)
+        await updater.update()
+        #expect(updater.said.first?.text == "Updated robosled to 2.0.0." && updater.said.allSatisfy { $0.command == nil })
     }
 
     // † A brew that Stop ends with the new version listed already may have left it half done: it is

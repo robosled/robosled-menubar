@@ -33,7 +33,7 @@ extension Present {
         var dockerOpen = false
         /// Machines in Settings: over `ssh`, test-host is unreachable, lab-host asks for a key,
         /// old-host answers with the fixture's own,
-        /// which has no reserve percent, any other with this variant's document.
+        /// which has no reserve percent, shop-host has jobs of a repository this Mac does not know, any other with this variant's document.
         var hosts: [String] = []
         /// The CI pool shuntman tells of, ranked, `-` before a machine asleep; nil for no shuntman.
         var pool: String?
@@ -156,6 +156,7 @@ extension Present {
             s.hostReader.machines["build-host"]?.acting = (.cancel(a), "\(RobosledAction.cancel(a).word) on build-host…")
             s.hostReader.machines["build-host"]?.note = (Words.remote(.noAnswer, host: "build-host", action: .start(b))!, s.now.addingTimeInterval(3600))
         }, hosts: ["build-host"]),
+        .init(name: "remote-jobs", fixture: "v2-busy", seed: { $0.shownHost = "shop-host" }, byJob: true, hosts: ["shop-host"]),
         .init(name: "remote-stale", fixture: "v2-busy", seed: { s in
             s.shownHost = "build-host"
             s.hostReader.machines["build-host"]?.state.readAt = s.now.addingTimeInterval(-75)

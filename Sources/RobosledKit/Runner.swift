@@ -127,7 +127,8 @@ package struct Runner: Sendable {
     }
 
     /// Reads `fd` to its end, or until `gaveUp()`, keeping its first `limit` bytes; once `exited()`,
-    /// only what is already in it. `gaveUp` is asked after each read, never before one.
+    /// only what is already in it. `gaveUp` is asked after each pass, one that
+    /// found nothing included, never before the first read.
     static func drain(_ fd: Int32, exited: () -> Bool, gaveUp: () -> Bool, limit: Int) -> Data {
         defer { close(fd) }
         var data = Data()

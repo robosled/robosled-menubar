@@ -138,7 +138,7 @@ The variants:
   popover name scans the made-up process table once, as the open popover does.
 - **Other machines:** `machines`, three machines beside this Mac; `remote-detail`, one machine's
   detail with a cancel in flight there and a start that got no answer; `remote-stale`, the same
-  detail read 75 s ago; `order`, `order-asleep`, `order-drag` and `order-none`, the CI order with all
+  detail read 75 s ago; `remote-jobs`, another's, with jobs of a repository this Mac does not know; `order`, `order-asleep`, `order-drag` and `order-none`, the CI order with all
   awake, one asleep, a row being dragged, and no shuntman.
 - **The record:** two hours of made-up record before the queue's moment, with waits and their
   reasons, a watchdog stop and its restart, a run past its timeout, a silence and a failed reading,
