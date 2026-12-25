@@ -46,8 +46,10 @@ private final class FakePool: Sendable {
         let store: Store
         var body: some View { if store.shownHost == nil { MachinesSection(store: store) } }
     }
+    let store: Store
     let window = NSWindow(contentRect: CGRect(x: -9000, y: -9000, width: 400, height: 300), styleMask: .borderless, backing: .buffered, defer: false)
     init(_ store: Store) {
+        self.store = store
         store.setVisible(.popover, true)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: Page(store: store).frame(width: 400, height: 300, alignment: .top))
@@ -58,6 +60,7 @@ private final class FakePool: Sendable {
     func send(_ steps: (type: NSEvent.EventType, row: Double)...) {
         for (type, row) in steps {
             let (at, n, now) = (CGPoint(x: 200, y: 253 - 37 * row), window.windowNumber, ProcessInfo.processInfo.systemUptime)
+            print("TRACE send", type.rawValue, row); defer { print("TRACE sent, drag", store.machineDrag?.from as Any) }
             NSApplication.shared.sendEvent(type == .keyDown ? .keyEvent(with: type, location: at, modifierFlags: [], timestamp: now, windowNumber: n, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 53)!
                 : .mouseEvent(with: type, location: at, modifierFlags: [], timestamp: now, windowNumber: n, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!)
         }
@@ -161,6 +164,7 @@ private final class FakePool: Sendable {
         let fake = FakePool(), store = await fake.store(), hand = Hand(store), orders = { fake.calls.withLock { $0.filter { $0[0] == "order" } } }
         hand.send((.leftMouseDown, 0), (.leftMouseDragged, 0.5), (.leftMouseDragged, 1))
         #expect(store.machineDrag?.from == 0)
+        print("TRACE ====", way, ProcessInfo.processInfo.operatingSystemVersionString)
         switch way {
         case "Esc": hand.send((.keyDown, 0))
         case "page": store.shownHost = "air-host"

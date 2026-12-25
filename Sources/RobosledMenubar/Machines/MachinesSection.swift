@@ -136,7 +136,7 @@ struct MachinesSection: View {
             // Not a row's own space: a row moves under the pointer.
             .coordinateSpace(.named("machines"))
             // A release has stored its order by now; without one, or as the app loses the pointer, none is.
-            .onChange(of: dragging) { if !dragging { withAnimation(RowDrag.motion) { store.machineDrag = nil } } }
+            .onChange(of: dragging) { print("TRACE   onChange dragging", dragging, "clears", store.machineDrag?.from as Any); if !dragging { withAnimation(RowDrag.motion) { store.machineDrag = nil } } }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in withAnimation(RowDrag.motion) { store.machineDrag = nil } }
         }
     }
@@ -160,9 +160,9 @@ struct MachinesSection: View {
             .zIndex(lifted ? 1 : 0)
             .pointerStyle(lifted ? .grabActive : nil)
             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("machines"))
-                .updating($dragging) { _, on, _ in on = true }
-                .onChanged { store.dragMachine(names[i], by: $0.translation.height, height: height) }
-                .onEnded { _ in withAnimation(RowDrag.motion) { _ = store.endMachineDrag() } })
+                .updating($dragging) { v, on, _ in print("TRACE   updating row", i, "start", v.startLocation.y, "was", on); on = true }
+                .onChanged { print("TRACE   changed row", i, "start", $0.startLocation.y, "y", $0.translation.height, "mayLift", store.mayLift); store.dragMachine(names[i], by: $0.translation.height, height: height) }
+                .onEnded { print("TRACE   ended row", i, "start", $0.startLocation.y); withAnimation(RowDrag.motion) { _ = store.endMachineDrag() } })
             .rowMenu(store.poolReader.storing ? [] : (i > 0 ? [.moveUp] : []) + (i < names.count - 1 ? [.moveDown] : [])) { item in
                 guard let order = item.gap(i, of: names.count).flatMap({ pool.stored(moving: names[i], to: $0) }) else { return }
                 withAnimation(RowDrag.motion) { _ = store.poolReader.store(order) }
